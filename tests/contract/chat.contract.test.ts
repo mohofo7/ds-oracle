@@ -1,0 +1,125 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setupServer } from "msw/node";
+import { z } from "zod";
+import { createAnthropicChat } from "@/lib/providers/chat/anthropic";
+import { createOpenAICompatChat } from "@/lib/providers/chat/openai-compat";
+import { completeJson, StructuredOutputError } from "@/lib/providers/structured";
+import type { ChatChunk, ChatProvider } from "@/lib/providers/types";
+import { anthropicHandlers, newScript, openAIChatHandlers, type Script } from "./mock-http";
+
+const server = setupServer();
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+
+const KEY = "sk-test-key";
+
+interface Adapter {
+  name: string;
+  make(): ChatProvider;
+  handlers(s: Script): Parameters<typeof server.use>;
+  authHeader(h: Headers): string | null;
+}
+
+const adapters: Adapter[] = [
+  {
+    name: "anthropic",
+    make: () => createAnthropicChat({ model: "claude-test", apiKey: KEY }),
+    handlers: (s) => anthropicHandlers(s),
+    authHeader: (h) => h.get("x-api-key") ?? h.get("authorization")?.replace("Bearer ", "") ?? null,
+  },
+  {
+    name: "openai-compat",
+    make: () => createOpenAICompatChat({ model: "llama-test", baseURL: "http://llm.test/v1", apiKey: KEY }),
+    handlers: (s) => openAIChatHandlers(s, "http://llm.test/v1"),
+    authHeader: (h) => h.get("authorization")?.replace("Bearer ", "") ?? null,
+  },
+];
+
+const Result = z.object({ ok: z.boolean() });
+
+async function collect(it: AsyncIterable<ChatChunk>) {
+  const chunks: ChatChunk[] = [];
+  for await (const c of it) chunks.push(c);
+  return chunks;
+}
+
+describe.each(adapters)("ChatProvider contract: $name", (a) => {
+  let s: Script;
+  let p: ChatProvider;
+  beforeEach(() => {
+    s = newScript();
+    server.use(...a.handlers(s));
+    p = a.make();
+  });
+
+  it("has a prefixed id", () => {
+    expect(p.id.startsWith(`${a.name}:`)).toBe(true);
+  });
+
+  it("complete() returns text and usage, and sends system, params and key", async () => {
+    const r = await p.complete({ system: "Be brief.", messages: [{ role: "user", content: "hi" }], maxTokens: 50, temperature: 0 });
+    expect(r.text).toBe("Hello world");
+    expect(r.usage).toEqual({ inputTokens: 11, outputTokens: 7 });
+    const req = s.seen[0];
+    expect(a.authHeader(req.headers)).toBe(KEY);
+    expect(JSON.stringify(req.body)).toContain("Be brief.");
+    expect(req.body.max_tokens).toBe(50);
+    expect(req.body.temperature).toBe(0);
+  });
+
+  it("stream() yields text chunks then done with usage", async () => {
+    const chunks = await collect(p.stream({ messages: [{ role: "user", content: "hi" }], maxTokens: 50 }));
+    const text = chunks.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
+    expect(text).toBe("Hello world");
+    expect(chunks.filter((c) => c.type === "text").length).toBeGreaterThan(1);
+    expect(chunks.at(-1)).toEqual({ type: "done", usage: { inputTokens: 11, outputTokens: 7 } });
+  });
+
+  it("stream() of a structured request yields the JSON text", async () => {
+    const chunks = await collect(p.stream({ messages: [{ role: "user", content: "hi" }], maxTokens: 50, jsonSchema: { name: "result", schema: z.toJSONSchema(Result) as Record<string, unknown> } }));
+    expect(JSON.parse(chunks.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(""))).toEqual({ ok: true });
+  });
+
+  it("completeJson() returns validated data", async () => {
+    const r = await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
+    expect(r).toMatchObject({ data: { ok: true }, attempts: 1 });
+  });
+
+  it("completeJson() retries once with the validation error", async () => {
+    s.json = [{ ok: "yes" }, { ok: true }];
+    const r = await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
+    expect(r.attempts).toBe(2);
+    expect(r.usage).toEqual({ inputTokens: 22, outputTokens: 14 });
+    expect(JSON.stringify(s.seen[1].body.messages)).toContain("invalid");
+  });
+
+  it("completeJson() gives up after one retry", async () => {
+    s.json = [{ ok: 1 }, { ok: 2 }, { ok: true }];
+    await expect(completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result)).rejects.toThrow(StructuredOutputError);
+    expect(s.seen).toHaveLength(2);
+  });
+
+  it("rejects on HTTP errors without leaking the key", async () => {
+    s.failWith = 401;
+    const err = await p.complete({ messages: [{ role: "user", content: "hi" }], maxTokens: 50 }).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String(err)).not.toContain(KEY);
+  });
+});
+
+describe("openai-compat structured fallback", () => {
+  it("falls back to a JSON-only prompt when the server rejects response_format", async () => {
+    const s = newScript();
+    s.rejectNativeSchema = 400;
+    server.use(...openAIChatHandlers(s, "http://llm.test/v1"));
+    const p = createOpenAICompatChat({ model: "m", baseURL: "http://llm.test/v1" });
+    const r = await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
+    expect(r.data).toEqual({ ok: true });
+    expect(s.seen[0].body.response_format).toBeDefined();
+    expect(s.seen[1].body.response_format).toBeUndefined();
+    // Remembered: the next call skips the native attempt.
+    await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
+    expect(s.seen).toHaveLength(3);
+  });
+});

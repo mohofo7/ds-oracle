@@ -2,7 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { ChatChunk, ChatProvider, ChatRequest, ChatResult } from "../types";
 
 export function createAnthropicChat(opts: { model: string; apiKey: string; baseURL?: string }): ChatProvider {
-  const client = new Anthropic({ apiKey: opts.apiKey, baseURL: opts.baseURL });
+  // Explicit baseURL so ambient ANTHROPIC_* env vars never bypass lib/config.ts.
+  const client = new Anthropic({ apiKey: opts.apiKey, baseURL: opts.baseURL ?? "https://api.anthropic.com" });
 
   const params = (req: ChatRequest) => ({
     model: opts.model,
