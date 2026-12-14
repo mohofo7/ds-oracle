@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "providers:check": "node --env-file-if-exists=.env --import tsx scripts/providers-check.ts",
     "vendor": "bash scripts/vendor.sh",
-    "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts"
+    "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts",
+    "eval:retrieval": "node --env-file-if-exists=.env --import tsx eval/retrieval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

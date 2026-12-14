@@ -1,0 +1,22 @@
+[
+  { "id": "settings-danger-zone", "query": "Settings page with a profile form and a danger zone to delete the account", "expected": ["card", "input", "label", "button", "alert-dialog"] },
+  { "id": "login", "query": "Login screen with email and password fields, a remember me option and a sign in button", "expected": ["card", "input", "label", "checkbox", "button"] },
+  { "id": "pricing", "query": "Pricing section with three plans, the middle one highlighted as most popular", "expected": ["card", "badge", "button"] },
+  { "id": "users-table", "query": "Admin list of users with their role, status and a row actions menu, plus paging at the bottom", "expected": ["table", "badge", "dropdown-menu", "pagination"] },
+  { "id": "notification-prefs", "query": "Notification preferences where each channel can be turned on or off", "expected": ["switch", "label", "card", "separator"] },
+  { "id": "faq", "query": "FAQ section where each question expands to show its answer", "expected": ["accordion"] },
+  { "id": "dashboard-kpis", "query": "Analytics dashboard with KPI cards and a revenue line graph over the last 12 months", "expected": ["card", "chart"] },
+  { "id": "command-palette", "query": "Cmd+K palette to search pages and run quick actions", "expected": ["command", "dialog", "kbd"] },
+  { "id": "otp", "query": "Two-factor verification step where the user types a 6-digit code sent by SMS", "expected": ["input-otp", "button", "card"] },
+  { "id": "booking", "query": "Book an appointment: pick a date, choose a time slot and add a note", "expected": ["calendar", "popover", "select", "textarea", "button"] },
+  { "id": "file-upload", "query": "Upload area listing the files being uploaded with a progress bar for each", "expected": ["progress", "button", "card"] },
+  { "id": "empty-inbox", "query": "Empty state for an inbox with no messages yet and a call to action", "expected": ["empty", "button"] },
+  { "id": "chat", "query": "Support chat window with message history, avatars and a composer to type a reply", "expected": ["message", "avatar", "textarea", "button", "scroll-area"] },
+  { "id": "app-shell", "query": "App layout with a collapsible left navigation, a breadcrumb trail and a user menu in the top bar", "expected": ["sidebar", "breadcrumb", "dropdown-menu", "avatar"] },
+  { "id": "product-filters", "query": "Product filters panel on mobile that slides in from the side, with a price range and category checkboxes", "expected": ["sheet", "slider", "checkbox", "label"] },
+  { "id": "loading-profile", "query": "Profile page placeholder shown while the user's data is still loading", "expected": ["skeleton", "card"] },
+  { "id": "editor-toolbar", "query": "Text editor toolbar with bold, italic and underline buttons and alignment options where only one is active", "expected": ["toggle", "toggle-group", "tooltip", "separator"] },
+  { "id": "shipping-form", "query": "Checkout shipping form with name, address, country dropdown and delivery speed choice", "expected": ["input", "label", "select", "radio-group", "button"] },
+  { "id": "save-toast", "query": "Show a small notification in the corner after the user saves their changes", "expected": ["sonner", "button"] },
+  { "id": "project-tabs", "query": "Project overview page with sections for overview, members and settings that you switch between", "expected": ["tabs", "card", "avatar"] }
+]
