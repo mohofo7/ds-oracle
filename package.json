@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "providers:check": "tsx scripts/providers-check.ts"
+    "providers:check": "node --env-file-if-exists=.env --import tsx scripts/providers-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
