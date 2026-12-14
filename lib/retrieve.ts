@@ -80,8 +80,9 @@ export interface Retriever {
 export function createRetriever(provider: EmbeddingProvider, dataDir = path.resolve("data")): Retriever {
   const readJson = <T>(f: string): T => {
     const p = path.join(dataDir, f);
-    if (!fs.existsSync(p)) throw new IndexMismatchError(`${path.relative(process.cwd(), p)} is missing. Run pnpm ingest.`);
-    return JSON.parse(fs.readFileSync(p, "utf8")) as T;
+    // data/ is shipped with outputFileTracingIncludes in next.config.ts.
+    if (!fs.existsSync(/*turbopackIgnore: true*/ p)) throw new IndexMismatchError(`data/${f} is missing. Run pnpm ingest.`);
+    return JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ p, "utf8")) as T;
   };
   const catalog = readJson<Catalog>("components.json");
   const index = readJson<VectorIndex>("index.json");
