@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Native ONNX runtime for local embeddings must not be bundled.
+  outputFileTracingIncludes: { "/search": ["./data/**"] },
+  serverExternalPackages: ["@huggingface/transformers", "onnxruntime-node"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
