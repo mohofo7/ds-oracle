@@ -1,0 +1,78 @@
+// Fake OpenAI-compatible server for the e2e test and local smoke runs. Not a model:
+// embeddings are hashed bag-of-words; chat returns a fixed plan and a fixed component.
+// Usage: node tests/e2e/mock-llm.mjs [port]   then point CHAT_/EMBED_BASE_URL at http://127.0.0.1:<port>/v1
+import http from "node:http";
+
+const port = Number(process.argv[2] ?? 4010);
+
+const vec = (t) => {
+  const v = new Array(64).fill(0);
+  for (const w of t.toLowerCase().match(/[a-z]+/g) ?? []) {
+    let h = 0;
+    for (const c of w) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    v[h % 64] += 1;
+  }
+  return v;
+};
+
+const PLAN = {
+  summary: "A card with a form and a button",
+  parts: [
+    { name: "Container", purpose: "Group the content", reason: "Cards frame content", components: ["card"] },
+    { name: "Form", purpose: "Collect a name", reason: "Labelled input", components: ["input", "label"] },
+    { name: "Action", purpose: "Submit", reason: "Primary action", components: ["button"] },
+  ],
+};
+
+export const CODE = `import { useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+
+export default function Profile() {
+  const [name, setName] = useState("Ada")
+  return (
+    <Card className="mx-auto mt-8 max-w-sm">
+      <CardHeader>
+        <CardTitle>Profile</CardTitle>
+        <CardDescription>Hello, {name}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        <Label htmlFor="name">Name</Label>
+        <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
+      </CardContent>
+      <CardFooter>
+        <Button>Save</Button>
+      </CardFooter>
+    </Card>
+  )
+}`;
+
+const usage = { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 };
+
+http
+  .createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const b = JSON.parse(body || "{}");
+      if (req.url.endsWith("/embeddings")) {
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify({ data: b.input.map((t, index) => ({ index, embedding: vec(t) })) }));
+      }
+      const structured = Boolean(b.response_format);
+      const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + CODE + "\n```";
+      if (!b.stream) {
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify({ id: "c", object: "chat.completion", created: 0, model: b.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: text } }], usage }));
+      }
+      res.setHeader("content-type", "text/event-stream");
+      for (let i = 0; i < text.length; i += 40) {
+        res.write(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: b.model, choices: [{ index: 0, delta: { content: text.slice(i, i + 40) }, finish_reason: null }] })}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: b.model, choices: [], usage })}\n\n`);
+      res.end("data: [DONE]\n\n");
+    });
+  })
+  .listen(port, "127.0.0.1", () => console.log(`mock-llm on http://127.0.0.1:${port}/v1`));
