@@ -1,0 +1,98 @@
+// Runs generated code inside the sandboxed preview iframe. Messages:
+//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }
+//   out: { type: "ready" } | { type: "rendered", id } | { type: "error", id, phase: "compile" | "runtime", message }
+(function () {
+  "use strict";
+  var modules = window.__previewModules;
+  var React = modules.react;
+  var ReactDOMClient = modules["react-dom/client"];
+  var parent = window.parent;
+  var current = 0;
+  var esbuildReady = window.esbuild.initialize({ wasmURL: new URL("build/esbuild.wasm", location.href).href, worker: false });
+
+  function post(msg) {
+    parent.postMessage(msg, "*"); // The parent checks event.source; the payload holds no secrets.
+  }
+  function fail(id, phase, err) {
+    var message = err && err.message ? err.message : String(err);
+    post({ type: "error", id: id, phase: phase, message: message.slice(0, 4000) });
+  }
+
+  function requireModule(name) {
+    if (Object.prototype.hasOwnProperty.call(modules, name)) return modules[name];
+    throw new Error("Cannot import \"" + name + "\" in the preview. Allowed: " + Object.keys(modules).join(", "));
+  }
+
+  var Boundary = (function () {
+    function B(props) {
+      React.Component.call(this, props);
+      this.state = { error: null };
+    }
+    B.prototype = Object.create(React.Component.prototype);
+    B.getDerivedStateFromError = function (error) {
+      return { error: error };
+    };
+    B.prototype.componentDidCatch = function (error) {
+      fail(this.props.id, "runtime", error);
+    };
+    B.prototype.componentDidMount = function () {
+      if (!this.state.error) post({ type: "rendered", id: this.props.id });
+    };
+    B.prototype.render = function () {
+      return this.state.error ? null : this.props.children;
+    };
+    return B;
+  })();
+
+  var reactRoot = null;
+
+  async function render(id, code) {
+    current = id;
+    var js;
+    try {
+      await esbuildReady;
+      js = (await window.esbuild.transform(code, { loader: "tsx", jsx: "automatic", format: "cjs", target: "es2020" })).code;
+    } catch (e) {
+      var errs = e && e.errors ? e.errors.map(function (x) { return (x.location ? "line " + x.location.line + ": " : "") + x.text; }).join("\n") : e;
+      return fail(id, "compile", errs && errs.message ? errs : { message: String(errs) });
+    }
+    var mod = { exports: {} };
+    try {
+      new Function("require", "module", "exports", "React", js)(requireModule, mod, mod.exports, React);
+    } catch (e) {
+      return fail(id, "runtime", e);
+    }
+    var Component = mod.exports.default;
+    if (typeof Component !== "function") return fail(id, "runtime", new Error("The code has no default-exported component."));
+    if (!reactRoot) reactRoot = ReactDOMClient.createRoot(document.getElementById("root"));
+    // A new key remounts the boundary so a previous error doesn't stick.
+    // The app-level providers the library expects (the upstream app mounts these once).
+    var Tooltip = modules["@/components/ui/tooltip"];
+    var Sonner = modules["@/components/ui/sonner"];
+    reactRoot.render(
+      React.createElement(
+        Tooltip.TooltipProvider,
+        null,
+        React.createElement(Boundary, { id: id, key: id }, React.createElement(Component)),
+        React.createElement(Sonner.Toaster),
+      ),
+    );
+  }
+
+  window.addEventListener("message", function (e) {
+    if (e.source !== parent || !e.data || typeof e.data !== "object") return;
+    if (e.data.type === "render" && typeof e.data.code === "string") render(e.data.id, e.data.code);
+    // The parent may attach its listener after our first "ready" (hydration race), so it can ask again.
+    if (e.data.type === "hello") post({ type: "ready" });
+    if (e.data.type === "theme") document.documentElement.classList.toggle("dark", Boolean(e.data.dark));
+  });
+  // Errors from event handlers and async code after the first render.
+  window.addEventListener("error", function (e) {
+    fail(current, "runtime", e.error || e.message);
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    fail(current, "runtime", e.reason);
+  });
+
+  post({ type: "ready" });
+})();

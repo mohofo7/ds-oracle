@@ -68,7 +68,7 @@ export function generatorSystem(catalog: Catalog, docs: ComponentRecord[], token
 
 Rules:
 - Default-export one function component that takes no props. Put sample data inline.
-- Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line. lucide-react is for icons only.
+- Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line. lucide-react is for icons only; sonner is for toast() (a Toaster is already mounted).
 - Use a library component wherever one exists: Button not <button>, Input not <input>, Label not <label>, Card not a bordered div, and so on.
 - Colors come only from the design tokens, as Tailwind classes: bg-<token>, text-<token>, border-<token> (tokens: ${tokenClasses(tokens).join(", ")}). Never use hex, rgb(), hsl() or Tailwind palette colors like bg-red-500.
 - Layout with Tailwind utilities (flex, grid, gap-*, p-*, max-w-*). Make it responsive and accessible: label every control, use semantic headings.

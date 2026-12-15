@@ -2,7 +2,7 @@ import ts from "typescript";
 import type { Catalog } from "../catalog";
 
 /** Imports generated code may use besides the library's components. */
-export const EXTRA_ALLOWED_IMPORTS = ["react", "lucide-react"];
+export const EXTRA_ALLOWED_IMPORTS = ["react", "lucide-react", "sonner"];
 
 /** The code inside the first ```tsx fence, or the whole reply if there is no fence. */
 export function extractCode(reply: string): string {

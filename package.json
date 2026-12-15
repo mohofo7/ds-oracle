@@ -14,7 +14,12 @@
     "vendor": "bash scripts/vendor.sh",
     "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts",
     "eval:retrieval": "node --env-file-if-exists=.env --import tsx eval/retrieval.ts",
-    "eval:generation": "node --env-file-if-exists=.env --import tsx eval/generation.ts"
+    "eval:generation": "node --env-file-if-exists=.env --import tsx eval/generation.ts",
+    "preview:build": "tsx scripts/build-preview.ts",
+    "prebuild": "pnpm preview:build",
+    "predev": "pnpm preview:build",
+    "eval:render": "tsx eval/render.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -44,10 +49,14 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@tailwindcss/browser": "^4.3.5",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "esbuild-wasm": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "msw": "^3.0.10",
