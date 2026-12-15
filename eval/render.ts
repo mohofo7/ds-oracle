@@ -1,0 +1,109 @@
+/**
+ * pnpm eval:render: renders generated code in the real preview frame (headless Chromium) and counts
+ * how many render without compile or runtime errors.
+ *   (default)   the code saved by pnpm eval:generation, per chat provider
+ *   --examples  the library's own example files that use only allowed imports (a runtime smoke test)
+ * Needs pnpm preview:build. Writes eval/results/render.md.
+ */
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { chromium } from "@playwright/test";
+import { EXTRA_ALLOWED_IMPORTS, parseImports } from "../lib/generate/analyze";
+import { normalizeImports } from "../lib/ingest/extract";
+import type { GenerationRun } from "./metrics";
+
+const PUBLIC = path.resolve("public");
+const RESULTS = path.resolve("eval/results");
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+
+// Top-level here, so the frame's parent is itself: post to ourselves and wait for the answer.
+const RENDER_ONCE = `window.__renderOnce = (id, code) => new Promise((resolve) => {
+  const timer = setTimeout(() => resolve({ ok: false, phase: "timeout", message: "no result in 15 s" }), 15000);
+  const on = (e) => {
+    if (!e.data || e.data.id !== id || (e.data.type !== "rendered" && e.data.type !== "error")) return;
+    window.removeEventListener("message", on);
+    clearTimeout(timer);
+    resolve(e.data.type === "rendered" ? { ok: true } : { ok: false, phase: e.data.phase, message: e.data.message });
+  };
+  window.addEventListener("message", on);
+  window.postMessage({ type: "render", id, code }, "*");
+})`;
+
+export interface RenderResult { id: string; ok: boolean; phase?: string; message?: string }
+
+/** Static server for public/, enough for the frame and its assets. */
+function serve(): Promise<http.Server> {
+  const server = http.createServer((req, res) => {
+    const file = path.join(PUBLIC, decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
+    res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
+  if (!fs.existsSync(path.join(PUBLIC, "preview/build/runtime.js"))) throw new Error("Run pnpm preview:build first.");
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
+    // A string, not a function: tsx's keepNames helpers don't exist in the page.
+    await page.evaluate(RENDER_ONCE);
+    const out: RenderResult[] = [];
+    let id = 0;
+    for (const item of items) {
+      id += 1;
+      const r = (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(item.code)})`)) as Omit<RenderResult, "id">;
+      out.push({ id: item.id, ...r });
+      console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? "" : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
+    }
+    return out;
+  } finally {
+    await browser.close();
+    server.close();
+  }
+}
+
+const ALLOWED = (s: string) => EXTRA_ALLOWED_IMPORTS.includes(s) || s.startsWith("@/components/ui/");
+
+async function main() {
+  const sections: string[] = [];
+  if (process.argv.includes("--examples")) {
+    const dir = path.resolve("vendor/shadcn/examples");
+    const items = fs.readdirSync(dir).sort()
+      .map((f) => ({ id: f.replace(/\.tsx$/, ""), code: normalizeImports(fs.readFileSync(path.join(dir, f), "utf8")) }))
+      .filter((x) => /export\s+default/.test(x.code) && parseImports(x.code).every((i) => ALLOWED(i.source)));
+    const res = await renderAll(items);
+    sections.push(table("library examples", res));
+  } else {
+    const files = fs.existsSync(RESULTS) ? fs.readdirSync(RESULTS).filter((f) => /^generation-.*\.json$/.test(f)).sort() : [];
+    if (!files.length) throw new Error("No eval/results/generation-*.json. Run pnpm eval:generation first.");
+    for (const f of files) {
+      const run = JSON.parse(fs.readFileSync(path.join(RESULTS, f), "utf8")) as GenerationRun;
+      console.log(`\n${run.provider}`);
+      const res = await renderAll(run.perQuery.filter((q) => q.ok).map((q) => ({ id: q.id, code: q.code })));
+      const failedGen = run.perQuery.filter((q) => !q.ok).map((q) => ({ id: q.id, ok: false, phase: "generation", message: q.error }));
+      sections.push(table(`\`${run.provider}\``, [...res, ...failedGen]));
+    }
+  }
+  fs.mkdirSync(RESULTS, { recursive: true });
+  const out = path.join(RESULTS, process.argv.includes("--examples") ? "render-examples.md" : "render.md");
+  fs.writeFileSync(out, `# Render eval\n\n${sections.join("\n\n")}\n`);
+  console.log(`\nWrote ${path.relative(process.cwd(), out)}`);
+}
+
+function table(label: string, res: RenderResult[]): string {
+  const ok = res.filter((r) => r.ok).length;
+  const fails = res.filter((r) => !r.ok).map((r) => `| ${r.id} | ${r.phase} | ${(r.message ?? "").split("\n")[0].replace(/\|/g, "\\|").slice(0, 160)} |`);
+  console.log(`${label}: ${ok}/${res.length} rendered`);
+  return [`## ${label}: ${ok}/${res.length} rendered`, ...(fails.length ? ["", "| Item | Phase | Error |", "|---|---|---|", ...fails] : [])].join("\n");
+}
+
+if (process.argv[1]?.endsWith("render.ts")) main().catch((e) => {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+});

@@ -57,6 +57,7 @@ http
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       const b = JSON.parse(body || "{}");
+      if (req.url.endsWith("/models")) return res.end(JSON.stringify({ data: [{ id: "mock" }] }));
       if (req.url.endsWith("/embeddings")) {
         res.setHeader("content-type", "application/json");
         return res.end(JSON.stringify({ data: b.input.map((t, index) => ({ index, embedding: vec(t) })) }));
