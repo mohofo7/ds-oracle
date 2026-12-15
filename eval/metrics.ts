@@ -28,3 +28,53 @@ export function retrievalMarkdown(runs: RetrievalRun[]): string {
   const latency = `| ms / query | ${runs.map((r) => r.msPerQuery.toFixed(0)).join(" | ")} |`;
   return [head, overall, latency, ...rows].join("\n") + "\n";
 }
+
+export interface GenerationRun {
+  provider: string;
+  date: string;
+  perQuery: {
+    id: string;
+    /** Share of expected components the code imports. */
+    recall: number;
+    /** Share of imported components that were expected. */
+    precision: number;
+    used: string[];
+    missing: string[];
+    unknownImports: string[];
+    ok: boolean;
+    error?: string;
+    tokens: { input: number; output: number };
+    ms: number;
+    code: string;
+  }[];
+}
+
+export function generationSummary(run: GenerationRun) {
+  const q = run.perQuery;
+  return {
+    recall: mean(q.map((x) => x.recall)),
+    precision: mean(q.map((x) => x.precision)),
+    withUnknownImports: q.filter((x) => x.unknownImports.length).length,
+    failed: q.filter((x) => !x.ok).length,
+    tokens: mean(q.map((x) => x.tokens.input + x.tokens.output)),
+    ms: mean(q.map((x) => x.ms)),
+  };
+}
+
+export function generationMarkdown(runs: GenerationRun[]): string {
+  if (!runs.length) return "No runs yet.\n";
+  const rows = runs.map((r) => {
+    const s = generationSummary(r);
+    return `| \`${r.provider}\` | ${r.perQuery.length} | ${s.recall.toFixed(2)} | ${s.precision.toFixed(2)} | ${s.withUnknownImports} | ${s.failed} | ${Math.round(s.tokens)} | ${(s.ms / 1000).toFixed(1)} |`;
+  });
+  const summary = [
+    "| Chat provider | Queries | Component recall | Precision | Queries with unknown imports | Failed | Tokens / query | s / query |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|",
+    ...rows,
+  ].join("\n");
+  const detail = runs
+    .map((r) => [`\n### \`${r.provider}\`\n`, "| Query | Recall | Missing | Unknown imports |", "|---|---:|---|---|",
+      ...r.perQuery.map((q) => `| ${q.id} | ${q.ok ? q.recall.toFixed(2) : "error"} | ${q.missing.join(", ")} | ${q.unknownImports.join(", ") || q.error || ""} |`)].join("\n"))
+    .join("\n");
+  return `${summary}\n${detail}\n`;
+}
