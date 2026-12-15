@@ -1,0 +1,56 @@
+import ts from "typescript";
+import type { Catalog } from "../catalog";
+
+/** Imports generated code may use besides the library's components. */
+export const EXTRA_ALLOWED_IMPORTS = ["react", "lucide-react", "sonner"];
+
+/** The code inside the first ```tsx fence, or the whole reply if there is no fence. */
+export function extractCode(reply: string): string {
+  const m = reply.match(/```(?:tsx|jsx|typescript|ts)?\s*\n([\s\S]*?)(?:```|$)/);
+  return (m ? m[1] : reply).trim() + "\n";
+}
+
+export interface ImportInfo {
+  source: string;
+  names: string[];
+}
+
+export function parseImports(code: string): ImportInfo[] {
+  const sf = ts.createSourceFile("gen.tsx", code, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
+  const out: ImportInfo[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier)) continue;
+    const names: string[] = [];
+    const clause = st.importClause;
+    if (clause?.name) names.push("default");
+    const nb = clause?.namedBindings;
+    if (nb && ts.isNamedImports(nb)) for (const el of nb.elements) names.push((el.propertyName ?? el.name).text);
+    if (nb && ts.isNamespaceImport(nb)) names.push("*");
+    out.push({ source: st.moduleSpecifier.text, names });
+  }
+  return out;
+}
+
+export interface ImportReport {
+  /** Library components (by registry name) the code imports. */
+  used: string[];
+  /** Imports that don't exist: unknown module, or a name the module doesn't export. */
+  unknown: string[];
+  hasDefaultExport: boolean;
+}
+
+export function analyzeImports(code: string, catalog: Catalog): ImportReport {
+  const byPath = new Map(catalog.components.map((c) => [c.importPath, c]));
+  const used = new Set<string>();
+  const unknown: string[] = [];
+  for (const imp of parseImports(code)) {
+    const comp = byPath.get(imp.source);
+    if (comp) {
+      used.add(comp.name);
+      for (const n of imp.names) if (!comp.exports.includes(n)) unknown.push(`${n} from ${imp.source}`);
+    } else if (!EXTRA_ALLOWED_IMPORTS.includes(imp.source)) {
+      unknown.push(imp.source);
+    }
+  }
+  return { used: [...used].sort(), unknown, hasDefaultExport: /export\s+default\s/.test(code) };
+}

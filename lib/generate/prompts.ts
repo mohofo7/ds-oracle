@@ -1,0 +1,86 @@
+import { z } from "zod";
+import type { Catalog, ComponentRecord, Tokens } from "../catalog";
+import { EXTRA_ALLOWED_IMPORTS } from "./analyze";
+
+export const PlanSchema = z.object({
+  summary: z.string().describe("One sentence describing the UI."),
+  parts: z
+    .array(
+      z.object({
+        name: z.string().describe("Short name of the UI part, e.g. 'Profile form'."),
+        purpose: z.string().describe("What this part does for the user."),
+        components: z.array(z.string()).describe("Candidate component names from the catalog, best first."),
+        reason: z.string().describe("Why these components fit this part."),
+      }),
+    )
+    .min(1),
+});
+export type Plan = z.infer<typeof PlanSchema>;
+
+export function plannerSystem(catalog: Catalog): string {
+  const list = catalog.components.map((c) => `- ${c.name}: ${c.description || c.title}`).join("\n");
+  return `You plan user interfaces built only from the ${catalog.library} component library.
+Split the request into the UI parts it needs. For each part, list candidate components by their catalog name (exact, lowercase, from the list below), best first, and say why.
+Use only names from this catalog:
+${list}`;
+}
+
+export function plannerUser(request: string, hints: string[]): string {
+  return hints.length
+    ? `Request: ${request}\n\nSearch suggests these may be relevant: ${hints.join(", ")}`
+    : `Request: ${request}`;
+}
+
+const MAX_EXAMPLE_CHARS = 1200;
+
+/** Full API of one component, compact enough to send several. */
+export function componentDoc(c: ComponentRecord): string {
+  const names = c.exports.filter((e) => /^[A-Z]/.test(e));
+  const props = Object.entries(c.props)
+    .filter(([, ps]) => ps.length)
+    .map(([comp, ps]) => `  ${comp}: ${ps.map((p) => `${p.name}${p.required ? "" : "?"}: ${p.type}${p.default ? ` = ${p.default}` : ""}`).join("; ")}`)
+    .join("\n");
+  const examples = c.examples
+    .slice(0, 2)
+    .map((e) => `Example (${e.title}):\n${e.code.length > MAX_EXAMPLE_CHARS ? `${e.code.slice(0, MAX_EXAMPLE_CHARS)}\n// …` : e.code}`)
+    .join("\n\n");
+  return [
+    `### ${c.title} (${c.name})`,
+    c.description,
+    `import { ${names.join(", ")} } from "${c.importPath}"`,
+    props && `Props (beyond normal HTML attributes and className):\n${props}`,
+    examples,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Tailwind utility names for the design tokens, e.g. --muted-foreground gives text-muted-foreground. */
+export function tokenClasses(tokens: Tokens): string[] {
+  return Object.keys(tokens.light)
+    .filter((k) => !k.startsWith("--radius") && !k.startsWith("--chart") && !k.startsWith("--sidebar"))
+    .map((k) => k.slice(2));
+}
+
+export function generatorSystem(catalog: Catalog, docs: ComponentRecord[], tokens: Tokens): string {
+  const allowed = [...docs.map((d) => d.importPath), ...EXTRA_ALLOWED_IMPORTS];
+  return `You write a single React + TypeScript (TSX) file that builds the requested UI from the ${catalog.library} components below.
+
+Rules:
+- Default-export one function component that takes no props. Put sample data inline.
+- Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line. lucide-react is for icons only; sonner is for toast() (a Toaster is already mounted).
+- Use a library component wherever one exists: Button not <button>, Input not <input>, Label not <label>, Card not a bordered div, and so on.
+- Colors come only from the design tokens, as Tailwind classes: bg-<token>, text-<token>, border-<token> (tokens: ${tokenClasses(tokens).join(", ")}). Never use hex, rgb(), hsl() or Tailwind palette colors like bg-red-500.
+- Layout with Tailwind utilities (flex, grid, gap-*, p-*, max-w-*). Make it responsive and accessible: label every control, use semantic headings.
+- No data fetching, no external URLs, no next/* imports, no "use client" directive.
+- Reply with the code only, in one \`\`\`tsx block.
+
+Components:
+
+${docs.map(componentDoc).join("\n\n")}`;
+}
+
+export function generatorUser(request: string, plan: Plan): string {
+  const parts = plan.parts.map((p) => `- ${p.name}: ${p.purpose} (use ${p.components.join(" / ")})`).join("\n");
+  return `Request: ${request}\n\nPlan: ${plan.summary}\n${parts}`;
+}

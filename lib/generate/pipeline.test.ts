@@ -1,0 +1,64 @@
+import { expect, it } from "vitest";
+import type { Catalog, ComponentRecord, Tokens } from "../catalog";
+import type { ChatProvider, ChatRequest } from "../providers/types";
+import { cleanPlan, generate, type GenerateEvent } from "./pipeline";
+
+const comp = (name: string, exports: string[]): ComponentRecord => ({
+  name, title: name, description: `${name} desc`, importPath: `@/components/ui/${name}`, exports, subComponents: [],
+  radixPrimitive: null, props: { [exports[0]]: [{ name: "variant", type: "string", required: false }] }, propsSource: "docgen",
+  examples: [{ title: "Usage", code: `<${exports[0]} />` }], docsUrl: "",
+});
+const catalog: Catalog = { library: "shadcn/ui", commit: "x", components: [comp("button", ["Button"]), comp("card", ["Card"]), comp("input", ["Input"])] };
+const tokens: Tokens = { light: { "--primary": "x", "--radius": "1rem" }, dark: {} };
+
+function fakeChat(plan: unknown, code: string) {
+  const seen: ChatRequest[] = [];
+  const chat: ChatProvider = {
+    id: "fake:m",
+    async complete(req) {
+      seen.push(req);
+      return { text: JSON.stringify(plan), json: plan, usage: { inputTokens: 10, outputTokens: 5 } };
+    },
+    async *stream(req) {
+      seen.push(req);
+      for (const part of ["```tsx\n", code.slice(0, 10), code.slice(10), "\n```"]) yield { type: "text", text: part };
+      yield { type: "done", usage: { inputTokens: 100, outputTokens: 50 } };
+    },
+  };
+  return { chat, seen };
+}
+
+it("cleanPlan keeps catalog names, normalizes case and spacing, reports unknowns", () => {
+  const r = cleanPlan({ summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["Button", "modal", "button", " Card "] }] }, catalog);
+  expect(r.plan.parts[0].components).toEqual(["button", "card"]);
+  expect(r.unknown).toEqual(["modal"]);
+});
+
+it("generate plans, sends only planned components to the generator, streams code", async () => {
+  const code = `import { Button } from "@/components/ui/button"\nexport default function A() { return <Button>Hi</Button> }`;
+  const plan = { summary: "A button", parts: [{ name: "Action", purpose: "Do it", reason: "It's a button", components: ["button"] }] };
+  const { chat, seen } = fakeChat(plan, code);
+  const events: GenerateEvent[] = [];
+  for await (const e of generate("a button", { chat, catalog, tokens, search: async () => ["button", "card"] })) events.push(e);
+
+  expect(events.map((e) => e.type)).toEqual(["plan", "context", "code", "code", "code", "code", "done"]);
+  expect(events[1]).toEqual({ type: "context", components: ["button"] });
+  const done = events.at(-1) as Extract<GenerateEvent, { type: "done" }>;
+  expect(done.code).toBe(code + "\n");
+  expect(done.usage).toEqual({ inputTokens: 110, outputTokens: 55 });
+
+  expect(seen[0].messages[0].content).toContain("Search suggests these may be relevant: button, card");
+  expect(seen[0].system).toContain("- input: input desc");
+  const genSystem = seen[1].system!;
+  expect(genSystem).toContain(`import { Button } from "@/components/ui/button"`);
+  expect(genSystem).not.toContain("@/components/ui/card");
+  expect(genSystem).toContain("bg-<token>");
+  expect(genSystem).toContain("primary");
+  expect(genSystem).not.toContain("radius,");
+});
+
+it("generate works without search", async () => {
+  const { chat, seen } = fakeChat({ summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["card"] }] }, "x");
+  for await (const e of generate("a card", { chat, catalog, tokens })) void e;
+  expect(seen[0].messages[0].content).toBe("Request: a card");
+});
