@@ -81,3 +81,23 @@ export function loadEmbedConfig(env: Env = process.env): EmbedConfig {
     apiKey: e.EMBED_API_KEY,
   };
 }
+
+/** Extra chat providers the UI can switch to: CHAT_2_PROVIDER, CHAT_2_MODEL, ... up to CHAT_5_*. */
+export const MAX_CHAT_PROVIDERS = 5;
+
+/** The default chat provider (CHAT_*) followed by any configured extras (CHAT_2_* to CHAT_5_*). */
+export function loadChatConfigs(env: Env = process.env): ChatConfig[] {
+  const out = [loadChatConfig(env)];
+  for (let n = 2; n <= MAX_CHAT_PROVIDERS; n++) {
+    const prefix = `CHAT_${n}_`;
+    const sub: Env = {};
+    for (const [k, v] of Object.entries(env)) if (k.startsWith(prefix)) sub[`CHAT_${k.slice(prefix.length)}`] = v;
+    if (!sub.CHAT_PROVIDER && !sub.CHAT_MODEL) continue;
+    try {
+      out.push(loadChatConfig(sub));
+    } catch (e) {
+      throw new ConfigError((e as Error).message.replace(/\bCHAT_/g, prefix));
+    }
+  }
+  return out;
+}

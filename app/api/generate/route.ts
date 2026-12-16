@@ -8,6 +8,8 @@ import { getLibrary, searchHints } from "@/lib/server/library";
 
 const Body = z.object({
   prompt: z.string().trim().min(3).max(2000),
+  /** A provider id from GET /api/providers; the default when absent. */
+  provider: z.string().max(200).optional(),
   /** Revise an earlier result: fix validation problems or apply a follow-up instruction. */
   revise: z
     .object({
@@ -25,11 +27,11 @@ const Body = z.object({
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), revise?: { plan, code, feedback } }." }, { status: 400 });
-  const { prompt, revise: rev } = parsed.data;
+  const { prompt, provider, revise: rev } = parsed.data;
 
   let deps;
   try {
-    deps = { chat: getChatProvider(), ...getLibrary(), search: searchHints };
+    deps = { chat: getChatProvider(provider), ...getLibrary(), search: searchHints };
   } catch (e) {
     if (e instanceof ConfigError || e instanceof IndexMismatchError) return Response.json({ error: e.message }, { status: 500 });
     throw e;
