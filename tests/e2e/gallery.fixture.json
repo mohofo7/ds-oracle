@@ -1,0 +1,127 @@
+{
+  "entries": [
+    {
+      "id": "shadcn-login",
+      "library": "shadcn",
+      "provider": "openai-compat:mock",
+      "date": "2026-12-16T14:49:14.794Z",
+      "prompt": "Login screen with email and password fields, a remember me option and a sign in button",
+      "plan": {
+        "summary": "A card with a form and a button",
+        "parts": [
+          {
+            "name": "Container",
+            "purpose": "Group the content",
+            "components": [
+              "card"
+            ],
+            "reason": "Cards frame content"
+          },
+          {
+            "name": "Form",
+            "purpose": "Collect a name",
+            "components": [
+              "input",
+              "label"
+            ],
+            "reason": "Labelled input"
+          },
+          {
+            "name": "Action",
+            "purpose": "Submit",
+            "components": [
+              "button"
+            ],
+            "reason": "Primary action"
+          }
+        ]
+      },
+      "attempts": [
+        {
+          "code": "import { useState } from \"react\"\nimport { Button } from \"@/components/ui/button\"\nimport { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from \"@/components/ui/card\"\nimport { Input } from \"@/components/ui/input\"\nimport { Label } from \"@/components/ui/label\"\n\nexport default function Profile() {\n  const [name, setName] = useState(\"Ada\")\n  return (\n    <Card className=\"mx-auto mt-8 max-w-sm\">\n      <CardHeader>\n        <CardTitle>Profile</CardTitle>\n        <CardDescription>Hello, {name}</CardDescription>\n      </CardHeader>\n      <CardContent className=\"grid gap-2\">\n        <Label htmlFor=\"name\">Name</Label>\n        <Input id=\"name\" value={name} onChange={(e) => setName(e.target.value)} />\n      </CardContent>\n      <CardFooter className=\"gap-2\">\n        <p className=\"text-red-500\">Unsaved</p>\n        <Button>Save</Button>\n      </CardFooter>\n    </Card>\n  )\n}\n",
+          "problems": [
+            {
+              "source": "lint",
+              "line": 20,
+              "message": "no-raw-color: \"text-red-500\" is a Tailwind palette color. Use a design token class (bg-primary, text-muted-foreground, border-border, ...)."
+            },
+            {
+              "source": "axe",
+              "message": "color-contrast (serious): Elements must meet minimum color contrast ratio thresholds. Elements: p"
+            }
+          ]
+        },
+        {
+          "code": "import { useState } from \"react\"\nimport { Button } from \"@/components/ui/button\"\nimport { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from \"@/components/ui/card\"\nimport { Input } from \"@/components/ui/input\"\nimport { Label } from \"@/components/ui/label\"\n\nexport default function Profile() {\n  const [name, setName] = useState(\"Ada\")\n  return (\n    <Card className=\"mx-auto mt-8 max-w-sm\">\n      <CardHeader>\n        <CardTitle>Profile</CardTitle>\n        <CardDescription>Hello, {name}</CardDescription>\n      </CardHeader>\n      <CardContent className=\"grid gap-2\">\n        <Label htmlFor=\"name\">Name</Label>\n        <Input id=\"name\" value={name} onChange={(e) => setName(e.target.value)} />\n      </CardContent>\n      <CardFooter>\n        <Button>Save</Button>\n      </CardFooter>\n    </Card>\n  )\n}\n",
+          "problems": []
+        }
+      ],
+      "tokens": {
+        "input": 30,
+        "output": 60
+      },
+      "ms": 1751
+    },
+    {
+      "id": "mantine-login",
+      "library": "mantine",
+      "provider": "openai-compat:mock",
+      "date": "2026-12-16T14:49:17.650Z",
+      "prompt": "Login screen with email and password fields, a remember me option and a sign in button",
+      "plan": {
+        "summary": "A card with a form and a button",
+        "parts": [
+          {
+            "name": "Container",
+            "purpose": "Group the content",
+            "components": [
+              "card"
+            ],
+            "reason": "Cards frame content"
+          },
+          {
+            "name": "Form",
+            "purpose": "Collect a name",
+            "components": [
+              "input"
+            ],
+            "reason": "Labelled input"
+          },
+          {
+            "name": "Action",
+            "purpose": "Submit",
+            "components": [
+              "button"
+            ],
+            "reason": "Primary action"
+          }
+        ]
+      },
+      "attempts": [
+        {
+          "code": "import { useState } from \"react\"\nimport { Button, Card, Stack, Text, TextInput, Title } from \"@mantine/core\"\n\nexport default function Profile() {\n  const [name, setName] = useState(\"Ada\")\n  return (\n    <Card withBorder maw={360} mx=\"auto\" mt=\"xl\">\n      <Stack gap=\"sm\">\n        <Title order={2}>Profile</Title>\n        <Text c=\"gray.7\">Hello, {name}</Text>\n        <TextInput label=\"Name\" value={name} onChange={(e) => setName(e.currentTarget.value)} />\n        <Text c=\"#ff0000\">Unsaved</Text>\n        <Button color=\"blue.8\">Save</Button>\n      </Stack>\n    </Card>\n  )\n}\n",
+          "problems": [
+            {
+              "source": "lint",
+              "line": 12,
+              "message": "no-raw-color: \"#ff0000\" is a hex color. Use a theme color by name (color=\"blue\", c=\"dimmed\", bg=\"gray.1\")."
+            },
+            {
+              "source": "axe",
+              "message": "color-contrast (serious): Elements must meet minimum color contrast ratio thresholds. Elements: p:nth-child(4)"
+            }
+          ]
+        },
+        {
+          "code": "import { useState } from \"react\"\nimport { Button, Card, Stack, Text, TextInput, Title } from \"@mantine/core\"\n\nexport default function Profile() {\n  const [name, setName] = useState(\"Ada\")\n  return (\n    <Card withBorder maw={360} mx=\"auto\" mt=\"xl\">\n      <Stack gap=\"sm\">\n        <Title order={2}>Profile</Title>\n        <Text c=\"gray.7\">Hello, {name}</Text>\n        <TextInput label=\"Name\" value={name} onChange={(e) => setName(e.currentTarget.value)} />\n        <Button color=\"blue.8\">Save</Button>\n      </Stack>\n    </Card>\n  )\n}\n",
+          "problems": []
+        }
+      ],
+      "tokens": {
+        "input": 30,
+        "output": 60
+      },
+      "ms": 1645
+    }
+  ]
+}

@@ -7,9 +7,11 @@ import type { RenderOutcome } from "@/lib/validate/problems";
 export type Viewport = "mobile" | "tablet" | "desktop";
 const WIDTHS: Record<Viewport, string> = { mobile: "375px", tablet: "768px", desktop: "100%" };
 
+/** An element picked in the preview: its source line, component name, literal props and visible text. */
 export interface Selection {
   line: number;
-  tag: string;
+  name: string;
+  props: string;
   text: string;
 }
 
@@ -64,7 +66,7 @@ export function Preview({
       const d = e.data as Record<string, unknown>;
       if (d.type === "ready") return ready.resolve();
       if (d.type === "select" && typeof d.line === "number") {
-        return onSelectRef.current?.({ line: d.line, tag: String(d.tag ?? ""), text: String(d.text ?? "") });
+        return onSelectRef.current?.({ line: d.line, name: String(d.name ?? ""), props: String(d.props ?? ""), text: String(d.text ?? "") });
       }
       const done = typeof d.id === "number" ? waiting.current.get(d.id) : undefined;
       if (!done) return; // Not ours, or a stale result.

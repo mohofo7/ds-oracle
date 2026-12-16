@@ -15,7 +15,8 @@ generated UI is a fixed example; the flow and the checks are real.</sub>
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
 - [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Live preview](#live-preview)
-- [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Deploy](#deploy) · [Eval](#eval)
+- [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
+- [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
 
 ## Quick start
@@ -30,6 +31,7 @@ pnpm dev                  # http://localhost:3000 (studio), /search
 pnpm eval:retrieval       # recall@5 per query (--library mantine for Mantine)
 pnpm eval:generation      # plan, generate, validate and repair on the 20 eval queries
 pnpm eval:render          # render that output in the preview frame
+pnpm gallery              # save full runs to data/gallery.json for the public /gallery page
 ```
 
 `pnpm test` runs the unit and contract tests, `pnpm test:e2e` the Playwright end-to-end tests (with a fake
@@ -204,13 +206,37 @@ result is checked again, up to 3 repairs. The chat shows the problem count per a
 
 - Chat on the left, the generated code in the middle (editable: changes re-check and re-render after a short
   pause), the preview on the right.
-- **Click-to-edit**: "Pick element", then click something in the preview. The preview's copy of the code
-  carries the source line of each JSX element, so the next instruction goes to the model scoped to that
-  line ("Change only the element that starts at line 23…").
+- **Hover and mention**: hovering the preview outlines a component and labels it with its name, source
+  line and literal props (`Button · line 23 · variant=outline`). "Pick elements", then click one or more
+  to add them as chips (`@Button:23`) above the chat box; the next instruction goes to the model scoped
+  to those elements and can refer to them by mention. The preview's copy of the code carries this data on
+  each JSX element; the code you see is unchanged.
 - **Components used**, with links to their docs and the planner's reason for each.
 - **History**: a version per turn, "Save version" for manual edits, and restore.
 - **Export**: copy the code or download `Generated.tsx`.
 - **Library and model switchers.**
+- **Access code** field when the server requires one (see below).
+
+## Gallery and access
+
+The public site doesn't need to spend your key:
+
+- **Gallery (`/gallery`)**: saved runs of the full pipeline, each with the prompt, the plan, every attempt
+  (draft and repairs) with the problems validation found, the code, and a live preview of the chosen attempt.
+  It makes no model calls. Fill it with your key locally, then commit `data/gallery.json`:
+
+  ```bash
+  pnpm gallery                                          # 6 shadcn/ui and 3 Mantine eval queries
+  pnpm gallery --library mantine --ids users-table,faq  # more eval queries by id
+  pnpm gallery --library shadcn --prompt "A kanban board with three columns"
+  ```
+
+  Runs with the same id are replaced, so re-running refreshes them.
+- **Access code for live generation**: with `ACCESS_CODE` set, `/api/generate` only answers requests that
+  carry that code (`x-access-code`; the studio asks for it and keeps it for the tab only). Without
+  `ACCESS_CODE`, live generation is open locally and off on Vercel, where the studio points visitors to the
+  gallery. Code checks come after the rate limit, so guessing is rate-limited too. Share the code with the
+  people you want to try it, for example a recruiter.
 
 ## Deploy
 
@@ -222,12 +248,15 @@ runtime for query embeddings (under 100 MB), and the embedding model downloads t
    install commands come from `vercel.json`).
 2. Add environment variables (Settings → Environment Variables):
    - `CHAT_PROVIDER=anthropic`, `CHAT_MODEL=<model id>`, and `CHAT_API_KEY` as a **Sensitive** variable.
+   - `ACCESS_CODE` (Sensitive) if you want live generation for people you give the code to. Leave it out for a
+     gallery-only site: then the deployment makes no model calls at all, and `CHAT_*` can stay unset.
    - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`). A turn
      makes up to 4: the first draft and up to 3 repairs.
 3. **Cap the key**: create a separate API key for the deployment in a workspace of its own in the Claude
    Console, and set a monthly spend limit on that workspace. The rate limit is in memory per server
    instance, so the spend limit is the hard cap.
-4. Deploy. Preview deployments get Vercel's deployment protection by default; turn it off for production
+4. Run `pnpm gallery` locally and commit `data/gallery.json`, so the public site has runs to show.
+5. Deploy. Preview deployments get Vercel's deployment protection by default; turn it off for production
    only if the demo should be public.
 
 ## Eval
@@ -266,7 +295,7 @@ Results so far:
 ## Known limits
 
 - `esbuild.wasm` is about 14 MB and each type bundle 6 to 7 MB (each loaded once, then cached).
-- Click-to-edit only finds elements whose component passes unknown props through to the DOM (most of both
+- Hover and mention only find elements whose component passes unknown props through to the DOM (most of both
   libraries do). The scope is an instruction to the model, not enforced; check the diff in History.
 - Some axe findings come from the library's defaults (see the results above), so the repair loop can spend its
   retries on them.

@@ -5,6 +5,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("studio walkthrough", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" }); // Next's dev badge
   await pause(800);
   const prompt = page.getByLabel("Describe the UI");
@@ -16,7 +17,7 @@ test("studio walkthrough", async ({ page }) => {
   await pause(2000);
 
   const frame = page.frameLocator('iframe[title="Generated UI preview"]');
-  await chat.getByRole("button", { name: "Pick element" }).click();
+  await chat.getByRole("button", { name: "Pick elements" }).click();
   await frame.getByRole("button", { name: "Save" }).hover();
   await pause(800);
   await frame.getByRole("button", { name: "Save" }).click();

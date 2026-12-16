@@ -18,6 +18,8 @@ export default defineConfig({
         CHAT_PROVIDER: "openai-compat", CHAT_MODEL: "mock", CHAT_BASE_URL: mock,
         EMBED_PROVIDER: "openai-compat", EMBED_MODEL: "mock", EMBED_BASE_URL: mock,
         CHAT_2_PROVIDER: "openai-compat", CHAT_2_MODEL: "mock2", CHAT_2_BASE_URL: mock,
+        ACCESS_CODE: "e2e-code",
+        GALLERY_PATH: "tests/e2e/gallery.fixture.json",
         NO_PROXY: "127.0.0.1,localhost",
       },
     },
