@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Catalog, ComponentRecord, Tokens } from "../catalog";
-import { EXTRA_ALLOWED_IMPORTS } from "./analyze";
+import { extraImports } from "./analyze";
 
 export const PlanSchema = z.object({
   summary: z.string().describe("One sentence describing the UI."),
@@ -18,7 +18,7 @@ export const PlanSchema = z.object({
 export type Plan = z.infer<typeof PlanSchema>;
 
 export function plannerSystem(catalog: Catalog): string {
-  const list = catalog.components.map((c) => `- ${c.name}: ${c.description || c.title}`).join("\n");
+  const list = catalog.components.map((c) => `- ${c.name}: ${c.description || c.title}${c.keywords?.length ? ` (${c.keywords.slice(0, 4).join(", ")})` : ""}`).join("\n");
   return `You plan user interfaces built only from the ${catalog.library} component library.
 Split the request into the UI parts it needs. For each part, list candidate components by their catalog name (exact, lowercase, from the list below), best first, and say why.
 Use only names from this catalog:
@@ -62,17 +62,34 @@ export function tokenClasses(tokens: Tokens): string[] {
     .map((k) => k.slice(2));
 }
 
+/** How each library wants generated code to be styled. */
+function styleRules(catalog: Catalog, tokens: Tokens): string[] {
+  if (catalog.id === "mantine")
+    return [
+      "lucide-react is for icons only; @mantine/hooks for hooks such as useDisclosure. A MantineProvider is already mounted.",
+      "Use a library component wherever one exists: Button not <button>, TextInput not <input>, Textarea, Checkbox, Table, Divider not <hr>, Paper or Card not a bordered div, and so on.",
+      `Style with Mantine props, not CSS: layout with Stack, Group, Grid, SimpleGrid, Container, Flex; spacing with style props (p="md", mt="xl", gap="sm"); text with Title and Text (c="dimmed", fw={500}).`,
+      `Colors come only from the theme, by name: color="blue", c="red.7", bg="gray.0" (theme colors: ${Object.keys(tokens.light).join(", ")}). Never use hex, rgb(), hsl() or inline style colors. There is no Tailwind; className utilities do nothing.`,
+      'Text and controls must meet WCAG AA contrast, which some theme defaults miss: for secondary text use c="gray.7" (not c="dimmed"), and for filled buttons and badges use shade 8 (color="blue.8").',
+      "Make it responsive (SimpleGrid cols={{ base: 1, sm: 2 }}) and accessible: give every input a label, use semantic headings (Title order).",
+    ];
+  return [
+    "lucide-react is for icons only; sonner is for toast() (a Toaster is already mounted).",
+    "Use a library component wherever one exists: Button not <button>, Input not <input>, Label not <label>, Card not a bordered div, and so on.",
+    `Colors come only from the design tokens, as Tailwind classes: bg-<token>, text-<token>, border-<token> (tokens: ${tokenClasses(tokens).join(", ")}). Never use hex, rgb(), hsl() or Tailwind palette colors like bg-red-500.`,
+    "Layout with Tailwind utilities (flex, grid, gap-*, p-*, max-w-*). Make it responsive and accessible: label every control, use semantic headings.",
+  ];
+}
+
 export function generatorSystem(catalog: Catalog, docs: ComponentRecord[], tokens: Tokens): string {
-  const allowed = [...docs.map((d) => d.importPath), ...EXTRA_ALLOWED_IMPORTS];
+  const allowed = [...new Set([...docs.map((d) => d.importPath), ...extraImports(catalog)])];
   return `You write a single React + TypeScript (TSX) file that builds the requested UI from the ${catalog.library} components below.
 
 Rules:
 - Default-export one function component that takes no props. Put sample data inline.
-- Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line. lucide-react is for icons only; sonner is for toast() (a Toaster is already mounted).
-- Use a library component wherever one exists: Button not <button>, Input not <input>, Label not <label>, Card not a bordered div, and so on.
-- Colors come only from the design tokens, as Tailwind classes: bg-<token>, text-<token>, border-<token> (tokens: ${tokenClasses(tokens).join(", ")}). Never use hex, rgb(), hsl() or Tailwind palette colors like bg-red-500.
-- Layout with Tailwind utilities (flex, grid, gap-*, p-*, max-w-*). Make it responsive and accessible: label every control, use semantic headings.
-- No data fetching, no external URLs, no next/* imports, no "use client" directive.
+- Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line.
+${styleRules(catalog, tokens).map((r) => `- ${r}`).join("\n")}
+- No data fetching, no external URLs (images included), no next/* imports, no "use client" directive.
 - Reply with the code only, in one \`\`\`tsx block.
 
 Components:

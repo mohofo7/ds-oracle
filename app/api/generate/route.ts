@@ -4,12 +4,15 @@ import { PlanSchema } from "@/lib/generate/prompts";
 import { generate, revise } from "@/lib/generate/pipeline";
 import { getChatProvider } from "@/lib/providers";
 import { IndexMismatchError } from "@/lib/retrieve";
-import { getLibrary, searchHints } from "@/lib/server/library";
+import { getLibrary, searchHintsFor } from "@/lib/server/library";
+import { LIBRARY_IDS } from "@/lib/libraries";
+import { clientKey, generateLimiter } from "@/lib/server/rate-limit";
 
 const Body = z.object({
   prompt: z.string().trim().min(3).max(2000),
   /** A provider id from GET /api/providers; the default when absent. */
   provider: z.string().max(200).optional(),
+  library: z.enum(LIBRARY_IDS).default("shadcn"),
   /** Revise an earlier result: fix validation problems or apply a follow-up instruction. */
   revise: z
     .object({
@@ -21,17 +24,19 @@ const Body = z.object({
 });
 
 /**
- * POST { prompt, revise? } streams NDJSON events: plan, context, code (deltas), done; or error.
+ * POST { prompt, provider?, library?, revise? } streams NDJSON events: plan, context, code (deltas), done; or error.
  * With `revise`, only code and done. Keys stay on the server; errors are sent as messages only.
  */
 export async function POST(request: Request) {
+  const wait = generateLimiter().take(clientKey(request));
+  if (wait) return Response.json({ error: `Rate limit reached. Try again in ${wait} s.` }, { status: 429, headers: { "retry-after": String(wait) } });
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), revise?: { plan, code, feedback } }." }, { status: 400 });
-  const { prompt, provider, revise: rev } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback } }." }, { status: 400 });
+  const { prompt, provider, library, revise: rev } = parsed.data;
 
   let deps;
   try {
-    deps = { chat: getChatProvider(provider), ...getLibrary(), search: searchHints };
+    deps = { chat: getChatProvider(provider), ...getLibrary(library), search: searchHintsFor(library) };
   } catch (e) {
     if (e instanceof ConfigError || e instanceof IndexMismatchError) return Response.json({ error: e.message }, { status: 500 });
     throw e;

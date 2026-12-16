@@ -1,3 +1,4 @@
+import { isLibraryId, LIBRARY_IDS, type LibraryId } from "../lib/libraries";
 /** Share of expected items found in the top k results. */
 export function recallAtK(results: string[], expected: string[], k: number): number {
   if (expected.length === 0) return 1;
@@ -30,6 +31,8 @@ export function retrievalMarkdown(runs: RetrievalRun[]): string {
 }
 
 export interface GenerationRun {
+  /** Older runs have none: shadcn. */
+  library?: LibraryId;
   provider: string;
   date: string;
   maxRetries: number;
@@ -94,4 +97,15 @@ export function generationMarkdown(runs: GenerationRun[]): string {
       })].join("\n"))
     .join("\n");
   return `${summary}\n${detail}\n`;
+}
+
+/** One eval query; `mantine` lists the expected components when generating with Mantine. */
+export interface Query { id: string; query: string; expected: string[]; mantine: string[] }
+
+/** `--library shadcn|mantine` (default shadcn) and the queries with that library's expected components. */
+export function libraryQueries(argv: string[], all: Query[]): { library: LibraryId; queries: { id: string; query: string; expected: string[] }[] } {
+  const i = argv.indexOf("--library");
+  const library = i > 0 ? argv[i + 1] : "shadcn";
+  if (!isLibraryId(library)) throw new Error(`--library must be one of ${LIBRARY_IDS.join(", ")}`);
+  return { library, queries: all.map((q) => ({ id: q.id, query: q.query, expected: library === "mantine" ? q.mantine : q.expected })) };
 }

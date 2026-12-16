@@ -1,9 +1,9 @@
 /**
- * pnpm eval:generation [--limit N] [--retries N]: for each eval query, plan + generate with the configured
+ * pnpm eval:generation [--library shadcn|mantine] [--limit N] [--retries N]: for each eval query, plan + generate with the configured
  * chat provider, then validate (typecheck, lint, render + axe in the real preview frame) and repair up to
  * 3 times, like the app does. Records first-pass and final success, retries, component recall against the
  * expected components, imports that don't exist, tokens and latency. Saves
- * eval/results/generation-<provider>.json and rebuilds eval/results/generation.md across providers.
+ * eval/results/generation-<library>-<provider>.json and rebuilds eval/results/generation-<library>.md across providers.
  * Needs pnpm preview:build.
  */
 import fs from "node:fs";
@@ -15,12 +15,12 @@ import { generate, repairFeedback, revise } from "../lib/generate/pipeline";
 import type { Plan } from "../lib/generate/prompts";
 import { createChatProvider, createEmbeddingProvider } from "../lib/providers";
 import type { Catalog, Tokens } from "../lib/catalog";
-import { createRetriever } from "../lib/retrieve";
+import { createRetriever, dataDirOf } from "../lib/retrieve";
 import { lint } from "../lib/validate/lint";
 import { formatProblems, renderProblems, type Problem } from "../lib/validate/problems";
 import { createTypechecker } from "../lib/validate/typecheck";
 import { buildTypeBundle } from "../lib/validate/types-bundle";
-import { generationMarkdown, type GenerationRun } from "./metrics";
+import { generationMarkdown, libraryQueries, type GenerationRun, type Query } from "./metrics";
 import { createRenderer } from "./render";
 
 const RESULTS = path.resolve("eval/results");
@@ -30,20 +30,19 @@ const arg = (name: string) => {
   return i > 0 ? Number(process.argv[i + 1]) : undefined;
 };
 
-interface Query { id: string; query: string; expected: string[] }
-
 async function main() {
   const maxRetries = arg("--retries") ?? 3;
-  const queries = readJson<Query[]>("eval/queries.json").slice(0, arg("--limit"));
-  const catalog = readJson<Catalog>("data/components.json");
-  const tokens = readJson<Tokens>("data/tokens.json");
+  const { library, queries: all } = libraryQueries(process.argv, readJson<Query[]>("eval/queries.json"));
+  const queries = all.slice(0, arg("--limit"));
+  const catalog = { id: library, ...readJson<Catalog>(path.join(dataDirOf(library), "components.json")) };
+  const tokens = readJson<Tokens>(path.join(dataDirOf(library), "tokens.json"));
   const chat = createChatProvider(loadChatConfig());
-  const typecheck = createTypechecker(ts, buildTypeBundle(process.cwd()));
-  const renderer = await createRenderer();
+  const typecheck = createTypechecker(ts, buildTypeBundle(process.cwd(), library));
+  const renderer = await createRenderer(library);
 
   let search: ((q: string, k: number) => Promise<string[]>) | undefined;
   try {
-    const r = createRetriever(createEmbeddingProvider(loadEmbedConfig()));
+    const r = createRetriever(createEmbeddingProvider(loadEmbedConfig()), dataDirOf(library));
     search = async (q, k) => (await r.search(q, k)).map((h) => h.component.name);
   } catch (e) {
     console.warn(`Search hints off: ${(e as Error).message}`);
@@ -55,7 +54,7 @@ async function main() {
     ...renderProblems(await renderer.render(code)),
   ];
 
-  const run: GenerationRun = { provider: chat.id, date: new Date().toISOString(), maxRetries, perQuery: [] };
+  const run: GenerationRun = { library, provider: chat.id, date: new Date().toISOString(), maxRetries, perQuery: [] };
   try {
     for (const q of queries) {
       const t0 = performance.now();
@@ -118,10 +117,10 @@ async function main() {
 
   fs.mkdirSync(RESULTS, { recursive: true });
   const slug = chat.id.replace(/[^a-zA-Z0-9.-]+/g, "_");
-  fs.writeFileSync(path.join(RESULTS, `generation-${slug}.json`), JSON.stringify(run, null, 2) + "\n");
-  const runs = fs.readdirSync(RESULTS).filter((f) => /^generation-.*\.json$/.test(f)).sort().map((f) => readJson<GenerationRun>(path.join(RESULTS, f)));
-  fs.writeFileSync(path.join(RESULTS, "generation.md"), `# Generation eval\n\n${generationMarkdown(runs)}`);
-  console.log(`\nWrote eval/results/generation.md (${runs.length} provider${runs.length > 1 ? "s" : ""})`);
+  fs.writeFileSync(path.join(RESULTS, `generation-${library}-${slug}.json`), JSON.stringify(run, null, 2) + "\n");
+  const runs = fs.readdirSync(RESULTS).filter((f) => f.startsWith(`generation-${library}-`) && f.endsWith(".json")).sort().map((f) => readJson<GenerationRun>(path.join(RESULTS, f)));
+  fs.writeFileSync(path.join(RESULTS, `generation-${library}.md`), `# Generation eval, ${library}\n\n${generationMarkdown(runs)}`);
+  console.log(`\nWrote eval/results/generation-${library}.md (${runs.length} provider${runs.length > 1 ? "s" : ""})`);
 }
 
 main().catch((e) => {

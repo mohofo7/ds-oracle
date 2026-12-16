@@ -2,7 +2,7 @@
  * pnpm eval:render: renders generated code in the real preview frame (headless Chromium) and counts
  * how many render without compile or runtime errors.
  *   (default)   the code saved by pnpm eval:generation, per chat provider
- *   --examples  the library's own example files that use only allowed imports (a runtime smoke test)
+ *   --examples  each library's own examples that use only allowed imports (a runtime smoke test)
  * Needs pnpm preview:build. Writes eval/results/render.md.
  */
 import fs from "node:fs";
@@ -10,14 +10,17 @@ import http from "node:http";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { chromium } from "@playwright/test";
-import { EXTRA_ALLOWED_IMPORTS, parseImports } from "../lib/generate/analyze";
+import { parseImports } from "../lib/generate/analyze";
+import type { Catalog } from "../lib/catalog";
+import { LIBRARIES, type LibraryId } from "../lib/libraries";
+import { dataDirOf } from "../lib/retrieve";
 import { normalizeImports } from "../lib/ingest/extract";
 import { PREVIEW_CSP } from "../lib/preview-csp";
 import type { GenerationRun } from "./metrics";
 
 const PUBLIC = path.resolve("public");
 const RESULTS = path.resolve("eval/results");
-const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css" };
 
 // Top-level here, so the frame's parent is itself: post to ourselves and wait for the answer.
 const RENDER_ONCE = `window.__renderOnce = (id, code) => new Promise((resolve) => {
@@ -42,20 +45,20 @@ function serve(): Promise<http.Server> {
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
     res.writeHead(200, {
       "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
-      ...(file.endsWith("frame.html") && { "content-security-policy": PREVIEW_CSP }),
+      ...(/frame[\w-]*\.html$/.test(file) && { "content-security-policy": PREVIEW_CSP }),
     });
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-/** A headless browser on the real preview frame, kept open across renders. */
-export async function createRenderer() {
-  if (!fs.existsSync(path.join(PUBLIC, "preview/build/runtime.js"))) throw new Error("Run pnpm preview:build first.");
+/** A headless browser on the library's real preview frame, kept open across renders. */
+export async function createRenderer(library: LibraryId = "shadcn") {
+  if (!fs.existsSync(path.join(PUBLIC, `preview/build/${library}/runtime.js`))) throw new Error("Run pnpm preview:build first.");
   const server = await serve();
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/${LIBRARIES[library].frame}`);
   // A string, not a function: tsx's keepNames helpers don't exist in the page.
   await page.evaluate(RENDER_ONCE);
   let id = 0;
@@ -71,8 +74,8 @@ export async function createRenderer() {
   };
 }
 
-export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
-  const renderer = await createRenderer();
+export async function renderAll(items: { id: string; code: string }[], library: LibraryId = "shadcn"): Promise<RenderResult[]> {
+  const renderer = await createRenderer(library);
   try {
     const out: RenderResult[] = [];
     for (const item of items) {
@@ -87,26 +90,28 @@ export async function renderAll(items: { id: string; code: string }[]): Promise<
   }
 }
 
-const ALLOWED = (s: string) => EXTRA_ALLOWED_IMPORTS.includes(s) || s.startsWith("@/components/ui/");
-
 async function main() {
   const sections: string[] = [];
   if (process.argv.includes("--examples")) {
     const dir = path.resolve("vendor/shadcn/examples");
+    const allowed = (s: string) => LIBRARIES.shadcn.extraImports.includes(s) || s.startsWith("@/components/ui/");
     const items = fs.readdirSync(dir).sort()
       .map((f) => ({ id: f.replace(/\.tsx$/, ""), code: normalizeImports(fs.readFileSync(path.join(dir, f), "utf8")) }))
-      .filter((x) => /export\s+default/.test(x.code) && parseImports(x.code).every((i) => ALLOWED(i.source)));
-    const res = await renderAll(items);
-    sections.push(table("library examples", res));
+      .filter((x) => /export\s+default/.test(x.code) && parseImports(x.code).every((i) => allowed(i.source)));
+    sections.push(table("shadcn/ui examples", await renderAll(items, "shadcn")));
+    // Mantine: the demos ingest kept (self-contained, default-exported).
+    const mantine = JSON.parse(fs.readFileSync(path.join(dataDirOf("mantine"), "components.json"), "utf8")) as Catalog;
+    const demos = mantine.components.flatMap((c) => c.examples.map((e) => ({ id: `${c.name}/${e.title}`, code: e.code })));
+    sections.push(table("Mantine demos", await renderAll(demos, "mantine")));
   } else {
     const files = fs.existsSync(RESULTS) ? fs.readdirSync(RESULTS).filter((f) => /^generation-.*\.json$/.test(f)).sort() : [];
     if (!files.length) throw new Error("No eval/results/generation-*.json. Run pnpm eval:generation first.");
     for (const f of files) {
       const run = JSON.parse(fs.readFileSync(path.join(RESULTS, f), "utf8")) as GenerationRun;
       console.log(`\n${run.provider}`);
-      const res = await renderAll(run.perQuery.filter((q) => q.ok).map((q) => ({ id: q.id, code: q.code })));
+      const res = await renderAll(run.perQuery.filter((q) => q.ok).map((q) => ({ id: q.id, code: q.code })), run.library ?? "shadcn");
       const failedGen = run.perQuery.filter((q) => !q.ok).map((q) => ({ id: q.id, ok: false, phase: "generation", message: q.error }));
-      sections.push(table(`\`${run.provider}\``, [...res, ...failedGen]));
+      sections.push(table(`${run.library ?? "shadcn"}, \`${run.provider}\``, [...res, ...failedGen]));
     }
   }
   fs.mkdirSync(RESULTS, { recursive: true });

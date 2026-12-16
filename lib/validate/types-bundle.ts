@@ -2,21 +2,34 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { vendorCompilerOptions } from "../ingest/props";
-import { EXTRA_ALLOWED_IMPORTS } from "../generate/analyze";
+import { LIBRARIES, type LibraryId } from "../libraries";
 import { USER_FILE, type TypeBundle } from "./typecheck";
 
 const LIBS = ["lib.es2020.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"];
 
 /**
- * Emit .d.ts for the vendored components and collect every declaration file they and React need,
- * with module resolutions precomputed, so the checker needs no file system or resolver.
+ * Collect every declaration file generated code can reach (for shadcn/ui, .d.ts emitted from the vendored
+ * components; for Mantine, the package's own), with module resolutions precomputed, so the checker needs
+ * no file system or resolver.
  */
-export function buildTypeBundle(root: string): TypeBundle {
+export function buildTypeBundle(root: string, id: LibraryId = "shadcn"): TypeBundle {
   const vendor = path.join(root, "vendor/shadcn");
   const uiDir = path.join(vendor, "ui");
-  const names = fs.readdirSync(uiDir).filter((f) => f.endsWith(".tsx")).map((f) => f.replace(/\.tsx$/, ""));
-  const options: ts.CompilerOptions = { ...vendorCompilerOptions(vendor), declaration: true, emitDeclarationOnly: true, types: [], lib: LIBS, skipLibCheck: true, noEmit: false };
-  const program = ts.createProgram(names.map((n) => path.join(uiDir, `${n}.tsx`)), options);
+  const names = id === "shadcn" ? fs.readdirSync(uiDir).filter((f) => f.endsWith(".tsx")).map((f) => f.replace(/\.tsx$/, "")) : [];
+  const extra = LIBRARIES[id].extraImports;
+  // Mantine: one entry file that imports what generated code may import, resolved from the project root.
+  const entry = path.join(root, ".dso-types-entry.ts");
+  const options: ts.CompilerOptions =
+    id === "shadcn"
+      ? { ...vendorCompilerOptions(vendor), declaration: true, emitDeclarationOnly: true, types: [], lib: LIBS, skipLibCheck: true, noEmit: false }
+      : { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX, types: [], lib: LIBS, skipLibCheck: true, noEmit: true };
+  if (id === "mantine") fs.writeFileSync(entry, ["@mantine/core", ...extra.filter((e) => e !== "lucide-react"), "react/jsx-runtime"].map((m) => `import "${m}";`).join("\n"));
+  let program: ts.Program;
+  try {
+    program = ts.createProgram(id === "shadcn" ? names.map((n) => path.join(uiDir, `${n}.tsx`)) : [entry], options);
+  } finally {
+    if (id === "mantine") fs.rmSync(entry);
+  }
 
   // Real path to virtual path: /node_modules/<pkg>/..., /ui/<name>.d.ts, /ts-lib/<lib>.
   const libDir = path.dirname(ts.getDefaultLibFilePath(options));
@@ -28,9 +41,11 @@ export function buildTypeBundle(root: string): TypeBundle {
   };
 
   const files: Record<string, string> = {};
-  program.emit(undefined, (file, text) => {
-    files[`/ui/${path.basename(file)}`] = text;
-  });
+  if (id === "shadcn") {
+    program.emit(undefined, (file, text) => {
+      files[`/ui/${path.basename(file)}`] = text;
+    });
+  }
 
   const resolutions: Record<string, string> = {};
   const typeRefs: Record<string, string> = {};
@@ -71,12 +86,12 @@ export interface LucideProps extends React.SVGProps<SVGSVGElement> { size?: stri
 export type LucideIcon = React.ForwardRefExoticComponent<Omit<LucideProps, "ref"> & React.RefAttributes<SVGSVGElement>>;
 ${icons.map((n) => `export declare const ${n}: LucideIcon;`).join("\n")}
 `;
-  resolveFrom(path.join(vendor, "x.ts"), lucide, files[lucide]);
+  const from = id === "shadcn" ? vendor : root;
+  resolveFrom(path.join(from, "x.ts"), lucide, files[lucide]);
 
   // What generated code may import.
-  const fromVendor = path.join(vendor, "Generated.tsx");
-  for (const spec of [...EXTRA_ALLOWED_IMPORTS, "react/jsx-runtime"]) {
-    resolveFrom(fromVendor, USER_FILE, `import "${spec}";`);
+  for (const spec of [...extra, "react/jsx-runtime", ...(id === "mantine" ? ["@mantine/core"] : [])]) {
+    resolveFrom(path.join(from, "Generated.tsx"), USER_FILE, `import "${spec}";`);
   }
   for (const n of names) resolutions[`${USER_FILE}|@/components/ui/${n}`] = `/ui/${n}.d.ts`;
 

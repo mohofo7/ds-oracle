@@ -50,6 +50,24 @@ export default function Profile() {
   )
 }`;
 
+export const MANTINE_CODE = `import { useState } from "react"
+import { Button, Card, Stack, Text, TextInput, Title } from "@mantine/core"
+
+export default function Profile() {
+  const [name, setName] = useState("Ada")
+  return (
+    <Card withBorder maw={360} mx="auto" mt="xl">
+      <Stack gap="sm">
+        <Title order={2}>Profile</Title>
+        <Text c="gray.7">Hello, {name}</Text>
+        <TextInput label="Name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+        <Button color="blue.8">Save</Button>
+      </Stack>
+    </Card>
+  )
+}`;
+const MANTINE_DRAFT = MANTINE_CODE.replace("<Button", '<Text c="#ff0000">Unsaved</Text>\n        <Button');
+
 // The first draft breaks the no-raw-color rule, so the repair loop has something to fix.
 const DRAFT = CODE.replace("<CardFooter>", '<CardFooter className="gap-2">\n        <p className="text-red-500">Unsaved</p>');
 
@@ -69,7 +87,8 @@ http
       const structured = Boolean(b.response_format);
       const last = b.messages?.at(-1)?.content ?? "";
       // A scoped follow-up gets exactly what it asked for; anything else gets the draft until repaired.
-      let code = last.includes("Validation found") ? CODE : DRAFT;
+      const mantine = (b.messages?.[0]?.content ?? "").includes("Mantine");
+      let code = last.includes("Validation found") ? (mantine ? MANTINE_CODE : CODE) : mantine ? MANTINE_DRAFT : DRAFT;
       if (/Change only the element that starts at line \d+ .*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
       // Lets a test see which configured model answered.
       if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);

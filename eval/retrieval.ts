@@ -1,23 +1,21 @@
 /**
- * pnpm eval:retrieval: recall@5 per query and overall for the configured embedding provider.
- * Saves eval/results/retrieval-<provider>.json and rebuilds eval/results/retrieval.md from all saved runs,
+ * pnpm eval:retrieval [--library shadcn|mantine]: recall@5 per query and overall for the configured embedding provider.
+ * Saves eval/results/retrieval-<library>-<provider>.json and rebuilds eval/results/retrieval-<library>.md from all saved runs,
  * so running it after `pnpm ingest` with another EMBED_* config adds a column.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { loadEmbedConfig } from "../lib/config";
 import { createEmbeddingProvider } from "../lib/providers";
-import { createRetriever } from "../lib/retrieve";
-import { mean, recallAtK, retrievalMarkdown, type RetrievalRun } from "./metrics";
+import { createRetriever, dataDirOf } from "../lib/retrieve";
+import { libraryQueries, mean, recallAtK, retrievalMarkdown, type Query, type RetrievalRun } from "./metrics";
 
 const K = 5;
 const RESULTS = path.resolve("eval/results");
 
-interface Query { id: string; query: string; expected: string[] }
-
 async function main() {
-  const queries = JSON.parse(fs.readFileSync("eval/queries.json", "utf8")) as Query[];
-  const r = createRetriever(createEmbeddingProvider(loadEmbedConfig()));
+  const { library, queries } = libraryQueries(process.argv, JSON.parse(fs.readFileSync("eval/queries.json", "utf8")) as Query[]);
+  const r = createRetriever(createEmbeddingProvider(loadEmbedConfig()), dataDirOf(library));
   await r.search("warm up", 1);
 
   const perQuery: RetrievalRun["perQuery"] = [];
@@ -41,11 +39,11 @@ async function main() {
 
   fs.mkdirSync(RESULTS, { recursive: true });
   const slug = r.provider.id.replace(/[^a-zA-Z0-9.-]+/g, "_");
-  fs.writeFileSync(path.join(RESULTS, `retrieval-${slug}.json`), JSON.stringify(run, null, 2) + "\n");
-  const runs = fs.readdirSync(RESULTS).filter((f) => /^retrieval-.*\.json$/.test(f)).sort()
+  fs.writeFileSync(path.join(RESULTS, `retrieval-${library}-${slug}.json`), JSON.stringify(run, null, 2) + "\n");
+  const runs = fs.readdirSync(RESULTS).filter((f) => f.startsWith(`retrieval-${library}-`) && f.endsWith(".json")).sort()
     .map((f) => JSON.parse(fs.readFileSync(path.join(RESULTS, f), "utf8")) as RetrievalRun);
-  fs.writeFileSync(path.join(RESULTS, "retrieval.md"), `# Retrieval eval (recall@${K})\n\n${retrievalMarkdown(runs)}`);
-  console.log(`Wrote eval/results/retrieval.md (${runs.length} provider${runs.length > 1 ? "s" : ""})`);
+  fs.writeFileSync(path.join(RESULTS, `retrieval-${library}.md`), `# Retrieval eval, ${library} (recall@${K})\n\n${retrievalMarkdown(runs)}`);
+  console.log(`Wrote eval/results/retrieval-${library}.md (${runs.length} provider${runs.length > 1 ? "s" : ""})`);
 }
 
 main().catch((e) => {

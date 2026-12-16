@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { LIBRARIES, type LibraryId } from "@/lib/libraries";
 import type { RenderOutcome } from "@/lib/validate/problems";
 
 export type Viewport = "mobile" | "tablet" | "desktop";
@@ -17,8 +18,8 @@ export interface PreviewHandle {
   render(code: string): Promise<RenderOutcome>;
 }
 
-/** Where the frame is served. Set NEXT_PUBLIC_PREVIEW_URL to host it on another domain. */
-const FRAME_URL = process.env.NEXT_PUBLIC_PREVIEW_URL ?? "/preview/frame.html";
+/** Where the frame pages are served. Set NEXT_PUBLIC_PREVIEW_URL (ending in /) to host them on another domain. */
+const FRAME_BASE = process.env.NEXT_PUBLIC_PREVIEW_URL ?? "/preview/";
 const RENDER_TIMEOUT_MS = 20_000;
 
 /**
@@ -28,10 +29,13 @@ const RENDER_TIMEOUT_MS = 20_000;
  */
 export function Preview({
   ref,
+  library = "shadcn",
   selecting = false,
   onSelect,
 }: {
   ref?: Ref<PreviewHandle>;
+  /** Which library's frame to load. Changing it needs a remount (give Preview a key), since the frame reloads. */
+  library?: LibraryId;
   selecting?: boolean;
   onSelect?: (s: Selection) => void;
 }) {
@@ -127,7 +131,7 @@ export function Preview({
         <iframe
           ref={frame}
           title="Generated UI preview"
-          src={FRAME_URL}
+          src={FRAME_BASE + LIBRARIES[library].frame}
           sandbox="allow-scripts"
           onLoad={() => post({ type: "hello" })}
           className={`h-full min-h-[480px] bg-white transition-[width] ${selecting ? "ring-2 ring-blue-600" : ""}`}
