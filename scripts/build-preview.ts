@@ -2,12 +2,15 @@
  * pnpm preview:build: everything the sandboxed preview frame preloads, into public/preview/build/:
  * - runtime.js: React, ReactDOM, lucide-react and every vendored component, as a module registry
  * - theme.js: the library's Tailwind theme and tokens, injected as <style type="text/tailwindcss">
- * - esbuild-wasm (to compile generated TSX in the browser) and the Tailwind browser compiler
+ * - esbuild-wasm (to compile generated TSX in the browser), the Tailwind browser compiler and axe-core
+ * - analysis-worker.js + types.json: typecheck and lint generated code in a Web Worker
  */
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
+import type { Catalog } from "../lib/catalog";
+import { buildTypeBundle } from "../lib/validate/types-bundle";
 
 const ROOT = process.cwd();
 const VENDOR = path.join(ROOT, "vendor/shadcn");
@@ -79,8 +82,26 @@ async function main() {
   fs.copyFileSync(path.join(ROOT, "node_modules/esbuild-wasm/lib/browser.min.js"), path.join(OUT, "esbuild.js"));
   fs.copyFileSync(path.join(ROOT, "node_modules/esbuild-wasm/esbuild.wasm"), path.join(OUT, "esbuild.wasm"));
   fs.copyFileSync(path.join(ROOT, "node_modules/@tailwindcss/browser/dist/index.global.js"), path.join(OUT, "tailwind.js"));
+  fs.copyFileSync(path.join(ROOT, "node_modules/axe-core/axe.min.js"), path.join(OUT, "axe.js"));
+
+  const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "data/components.json"), "utf8")) as Catalog;
+  fs.writeFileSync(
+    path.join(OUT, "types.json"),
+    JSON.stringify({ bundle: buildTypeBundle(ROOT), catalog: { components: catalog.components.map(({ name, importPath, exports }) => ({ name, importPath, exports })) } }),
+  );
+  await build({
+    entryPoints: [path.join(ROOT, "lib/validate/worker.ts")],
+    bundle: true,
+    format: "iife",
+    minify: true,
+    platform: "browser",
+    outfile: path.join(OUT, "analysis-worker.js"),
+    // TypeScript references Node modules only on code paths a worker never takes.
+    external: ["fs", "path", "os", "crypto", "inspector", "perf_hooks", "source-map-support", "module", "worker_threads", "buffer"],
+    logLevel: "error",
+  });
   const kb = (f: string) => Math.round(fs.statSync(path.join(OUT, f)).size / 1024);
-  console.log(`preview: ${ui.length} components, runtime.js ${kb("runtime.js")} KB in ${Date.now() - t0} ms`);
+  console.log(`preview: ${ui.length} components, runtime.js ${kb("runtime.js")} KB, types.json ${kb("types.json")} KB, worker ${kb("analysis-worker.js")} KB in ${Date.now() - t0} ms`);
 }
 
 if (process.argv[1]?.endsWith("build-preview.ts")) main();
