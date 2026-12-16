@@ -1,0 +1,31 @@
+export interface Problem {
+  source: "typecheck" | "lint" | "axe" | "render";
+  line?: number;
+  message: string;
+}
+
+export interface RenderOutcome {
+  ok: boolean;
+  phase?: string;
+  message?: string;
+  violations?: { id: string; impact: string | null; help: string; targets: string[] }[];
+}
+
+/** Render failures and serious/critical accessibility violations, as problems for the repair loop. */
+export function renderProblems(r: RenderOutcome): Problem[] {
+  if (!r.ok) return [{ source: "render", message: `${r.phase ?? "render"} error: ${r.message ?? "unknown"}` }];
+  return (r.violations ?? [])
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({ source: "axe", message: `${v.id} (${v.impact}): ${v.help}. Elements: ${v.targets.join(", ")}` }));
+}
+
+/** One line per problem, for the generator and the UI. Capped so a broken file can't flood the prompt. */
+export function formatProblems(problems: Problem[], max = 30): string {
+  const lines = problems.slice(0, max).map((p) => `- [${p.source}]${p.line ? ` line ${p.line}` : ""}: ${p.message}`);
+  if (problems.length > max) lines.push(`- …and ${problems.length - max} more`);
+  return lines.join("\n");
+}
+
+/** Feedback for the repair loop (server eval and the browser use the same words). */
+export const repairFeedback = (problems: string) =>
+  `Validation found these problems in your code:\n${problems}\n\nFix every one. Keep everything else the same.`;

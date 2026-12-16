@@ -1,30 +1,45 @@
 /**
- * pnpm eval:generation [--limit N]: runs the planner + generator for each eval query with the configured
- * chat provider and records which components the output used against the expected ones, plus imports
- * that don't exist. Saves eval/results/generation-<provider>.json (with the code, for the render eval)
- * and rebuilds eval/results/generation.md across providers.
+ * pnpm eval:generation [--limit N] [--retries N]: for each eval query, plan + generate with the configured
+ * chat provider, then validate (typecheck, lint, render + axe in the real preview frame) and repair up to
+ * 3 times, like the app does. Records first-pass and final success, retries, component recall against the
+ * expected components, imports that don't exist, tokens and latency. Saves
+ * eval/results/generation-<provider>.json and rebuilds eval/results/generation.md across providers.
+ * Needs pnpm preview:build.
  */
 import fs from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { loadChatConfig, loadEmbedConfig } from "../lib/config";
 import { analyzeImports } from "../lib/generate/analyze";
-import { generate } from "../lib/generate/pipeline";
+import { generate, repairFeedback, revise } from "../lib/generate/pipeline";
+import type { Plan } from "../lib/generate/prompts";
 import { createChatProvider, createEmbeddingProvider } from "../lib/providers";
 import type { Catalog, Tokens } from "../lib/catalog";
 import { createRetriever } from "../lib/retrieve";
+import { lint } from "../lib/validate/lint";
+import { formatProblems, renderProblems, type Problem } from "../lib/validate/problems";
+import { createTypechecker } from "../lib/validate/typecheck";
+import { buildTypeBundle } from "../lib/validate/types-bundle";
 import { generationMarkdown, type GenerationRun } from "./metrics";
+import { createRenderer } from "./render";
 
 const RESULTS = path.resolve("eval/results");
 const readJson = <T>(p: string): T => JSON.parse(fs.readFileSync(p, "utf8")) as T;
+const arg = (name: string) => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? Number(process.argv[i + 1]) : undefined;
+};
 
 interface Query { id: string; query: string; expected: string[] }
 
 async function main() {
-  const limitArg = process.argv.indexOf("--limit");
-  const queries = readJson<Query[]>("eval/queries.json").slice(0, limitArg > 0 ? Number(process.argv[limitArg + 1]) : undefined);
+  const maxRetries = arg("--retries") ?? 3;
+  const queries = readJson<Query[]>("eval/queries.json").slice(0, arg("--limit"));
   const catalog = readJson<Catalog>("data/components.json");
   const tokens = readJson<Tokens>("data/tokens.json");
   const chat = createChatProvider(loadChatConfig());
+  const typecheck = createTypechecker(ts, buildTypeBundle(process.cwd()));
+  const renderer = await createRenderer();
 
   let search: ((q: string, k: number) => Promise<string[]>) | undefined;
   try {
@@ -34,32 +49,71 @@ async function main() {
     console.warn(`Search hints off: ${(e as Error).message}`);
   }
 
-  const run: GenerationRun = { provider: chat.id, date: new Date().toISOString(), perQuery: [] };
-  for (const q of queries) {
-    const t0 = performance.now();
-    try {
-      let done;
-      for await (const ev of generate(q.query, { chat, catalog, tokens, search })) if (ev.type === "done") done = ev;
-      if (!done) throw new Error("no output");
-      const a = analyzeImports(done.code, catalog);
-      const hit = q.expected.filter((e) => a.used.includes(e));
-      run.perQuery.push({
-        id: q.id,
-        recall: hit.length / q.expected.length,
-        precision: a.used.length ? a.used.filter((u) => q.expected.includes(u)).length / a.used.length : 0,
-        used: a.used,
-        missing: q.expected.filter((e) => !a.used.includes(e)),
-        unknownImports: a.hasDefaultExport ? a.unknown : [...a.unknown, "(no default export)"],
-        ok: true,
-        tokens: { input: done.usage.inputTokens, output: done.usage.outputTokens },
-        ms: performance.now() - t0,
-        code: done.code,
-      });
-    } catch (e) {
-      run.perQuery.push({ id: q.id, recall: 0, precision: 0, used: [], missing: q.expected, unknownImports: [], ok: false, error: (e as Error).message.slice(0, 200), tokens: { input: 0, output: 0 }, ms: performance.now() - t0, code: "" });
+  const validate = async (code: string): Promise<Problem[]> => [
+    ...lint(code, catalog),
+    ...typecheck(code),
+    ...renderProblems(await renderer.render(code)),
+  ];
+
+  const run: GenerationRun = { provider: chat.id, date: new Date().toISOString(), maxRetries, perQuery: [] };
+  try {
+    for (const q of queries) {
+      const t0 = performance.now();
+      const usage = { input: 0, output: 0 };
+      const attempts: GenerationRun["perQuery"][number]["attempts"] = [];
+      try {
+        let plan: Plan | undefined;
+        let code = "";
+        for await (const ev of generate(q.query, { chat, catalog, tokens, search })) {
+          if (ev.type === "plan") plan = ev.plan;
+          if (ev.type === "done") {
+            code = ev.code;
+            usage.input += ev.usage.inputTokens;
+            usage.output += ev.usage.outputTokens;
+          }
+        }
+        if (!plan || !code) throw new Error("no output");
+        for (;;) {
+          const problems = await validate(code);
+          attempts.push({ problems });
+          if (!problems.length || attempts.length > maxRetries) break;
+          for await (const ev of revise(q.query, plan, code, repairFeedback(formatProblems(problems)), { chat, catalog, tokens })) {
+            if (ev.type === "done") {
+              code = ev.code;
+              usage.input += ev.usage.inputTokens;
+              usage.output += ev.usage.outputTokens;
+            }
+          }
+        }
+        const a = analyzeImports(code, catalog);
+        run.perQuery.push({
+          id: q.id,
+          recall: q.expected.filter((e) => a.used.includes(e)).length / q.expected.length,
+          precision: a.used.length ? a.used.filter((u) => q.expected.includes(u)).length / a.used.length : 0,
+          used: a.used,
+          missing: q.expected.filter((e) => !a.used.includes(e)),
+          unknownImports: a.unknown,
+          ok: true,
+          attempts,
+          firstPass: attempts[0].problems.length === 0,
+          final: attempts.at(-1)!.problems.length === 0,
+          retries: attempts.length - 1,
+          tokens: usage,
+          ms: performance.now() - t0,
+          code,
+        });
+      } catch (e) {
+        run.perQuery.push({
+          id: q.id, recall: 0, precision: 0, used: [], missing: q.expected, unknownImports: [], ok: false,
+          error: (e as Error).message.slice(0, 200), attempts, firstPass: false, final: false, retries: Math.max(0, attempts.length - 1),
+          tokens: usage, ms: performance.now() - t0, code: "",
+        });
+      }
+      const r = run.perQuery.at(-1)!;
+      console.log(`${r.ok ? (r.final ? "PASS" : "FAIL") : " ERR"}  ${q.id.padEnd(22)} problems ${r.attempts.map((x) => x.problems.length).join(" → ") || "-"}  recall ${r.recall.toFixed(2)}${r.error ? `  ${r.error}` : ""}`);
     }
-    const r = run.perQuery.at(-1)!;
-    console.log(`${r.ok ? r.recall.toFixed(2) : " ERR"}  ${q.id.padEnd(22)} ${r.error ?? [r.missing.length ? `missing: ${r.missing.join(", ")}` : "", r.unknownImports.length ? `unknown: ${r.unknownImports.join(", ")}` : ""].filter(Boolean).join("  ")}`);
+  } finally {
+    await renderer.close();
   }
 
   fs.mkdirSync(RESULTS, { recursive: true });

@@ -73,3 +73,41 @@ export async function* generate(request: string, deps: GenerateDeps): AsyncGener
   }
   yield { type: "done", code: extractCode(reply), usage, ms: { plan: t1 - t0, generate: performance.now() - t1 } };
 }
+
+export type ReviseEvent = Extract<GenerateEvent, { type: "code" }> | { type: "done"; code: string; usage: Usage; ms: { plan: number; generate: number } };
+
+/**
+ * Second and later turns on the same file: fix validation problems, or apply a follow-up instruction.
+ * The generator sees the original request and plan, its previous code, and the feedback.
+ */
+export async function* revise(
+  request: string,
+  plan: Plan,
+  code: string,
+  feedback: string,
+  deps: GenerateDeps,
+): AsyncGenerator<ReviseEvent> {
+  const { plan: clean } = cleanPlan(plan, deps.catalog);
+  const docs = contextFor(clean, deps.catalog);
+  const t0 = performance.now();
+  let reply = "";
+  let usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  for await (const chunk of deps.chat.stream({
+    system: generatorSystem(deps.catalog, docs, deps.tokens),
+    messages: [
+      { role: "user", content: generatorUser(request, clean) },
+      { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },
+      { role: "user", content: `${feedback}\n\nReply with the full updated file in one \`\`\`tsx block.` },
+    ],
+    maxTokens: 8000,
+    temperature: 0.2,
+  })) {
+    if (chunk.type === "text") {
+      reply += chunk.text;
+      yield { type: "code", delta: chunk.text };
+    } else usage = chunk.usage;
+  }
+  yield { type: "done", code: extractCode(reply), usage, ms: { plan: 0, generate: performance.now() - t0 } };
+}
+
+export { repairFeedback } from "../validate/problems";

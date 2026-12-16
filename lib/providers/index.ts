@@ -1,4 +1,4 @@
-import { loadChatConfig, loadEmbedConfig, type ChatConfig, type EmbedConfig } from "../config";
+import { loadChatConfigs, loadEmbedConfig, type ChatConfig, type EmbedConfig } from "../config";
 import { createAnthropicChat } from "./chat/anthropic";
 import { createOpenAICompatChat } from "./chat/openai-compat";
 import { createLocalEmbedding } from "./embed/local";
@@ -29,10 +29,15 @@ export function createEmbeddingProvider(c: EmbedConfig): EmbeddingProvider {
   }
 }
 
-let chat: ChatProvider | undefined;
+let chats: ChatProvider[] | undefined;
 let embed: EmbeddingProvider | undefined;
 
-/** The configured chat provider, from env. Server-only. */
-export const getChatProvider = () => (chat ??= createChatProvider(loadChatConfig()));
+/** Every configured chat provider, default first. Server-only. */
+export const getChatProviders = () => (chats ??= loadChatConfigs().map(createChatProvider));
+/** A configured chat provider by id, or the default. Unknown ids get the default. Server-only. */
+export const getChatProvider = (id?: string) => {
+  const all = getChatProviders();
+  return all.find((p) => p.id === id) ?? all[0];
+};
 /** The configured embedding provider, from env. Server-only. */
 export const getEmbeddingProvider = () => (embed ??= createEmbeddingProvider(loadEmbedConfig()));

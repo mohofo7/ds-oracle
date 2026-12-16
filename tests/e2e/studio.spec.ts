@@ -1,19 +1,52 @@
 import { expect, test } from "@playwright/test";
 
-test("prompt streams a plan and code, and the sandboxed preview renders it", async ({ page }) => {
+test("prompt streams code, the repair loop fixes it, and the sandboxed preview renders it", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
 
-  await expect(page.getByRole("region", { name: "Plan" })).toContainText("card");
+  // The mock's first draft uses a raw color class; one repair round removes it.
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText(/Problems per attempt: \d+ → 0/, { timeout: 60_000 });
+  await expect(chat).toContainText("No problems found.");
   const preview = page.getByRole("region", { name: "Preview" });
-  await expect(preview.getByRole("status")).toHaveText("rendered", { timeout: 60_000 });
+  await expect(preview.getByRole("status")).toHaveText("rendered");
 
   const frame = page.frameLocator('iframe[title="Generated UI preview"]');
   await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
+  await expect(frame.getByText("Unsaved")).toHaveCount(0);
   // Sandboxed: the frame can't reach the app's DOM or storage.
   await expect(page.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
 
+  // Components panel links to the docs; history has the first version.
+  await expect(page.getByRole("region", { name: "Components used" }).getByRole("link", { name: "Button" })).toHaveAttribute("href", /ui\.shadcn\.com/);
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v1");
+
   await preview.getByRole("button", { name: "Light" }).click();
   await expect(frame.locator("html")).toHaveClass(/dark/);
+
+  // Click-to-edit: pick the button in the preview, then ask for a change scoped to it.
+  await chat.getByRole("button", { name: "Pick element" }).click();
+  await frame.getByRole("button", { name: "Save" }).click();
+  await expect(chat).toContainText(/Editing <button> at line \d+ "Save"/);
+  await page.getByLabel("Ask for a change").fill("Rename it to Update");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(frame.getByRole("button", { name: "Update" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v2");
+
+  // Restore v1, then edit the code by hand: the preview follows.
+  await page.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
+  const editor = page.getByLabel("Generated code");
+  await editor.fill((await editor.inputValue()).replace(">Save<", ">Keep<"));
+  await expect(frame.getByRole("button", { name: "Keep" })).toBeVisible();
+});
+
+test("the model switcher sends the chosen provider", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Model").selectOption({ label: "openai-compat:mock2" });
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(frame.getByText("Profile (mock2)")).toBeVisible({ timeout: 60_000 });
 });

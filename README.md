@@ -5,8 +5,9 @@ retrieves the relevant components from a component library, generates TSX that u
 components, validates it, and renders it live in a sandbox. Model providers are pluggable:
 Claude (Anthropic API) or any OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM).
 
-**Status:** Phases 0–3 are done: provider layer, ingestion and retrieval, generation, and the sandboxed
-live preview. Validation and repair, the full product UI and shipping come next.
+**Status:** Phases 0–5 are done: provider layer, ingestion and retrieval, generation, the sandboxed
+live preview, validation with a repair loop, and the studio UI (chat, editable code, click-to-edit,
+history, export). Shipping (Phase 6) comes next.
 
 ## Quick start
 
@@ -18,11 +19,11 @@ pnpm vendor               # clone shadcn/ui at the pinned commit into vendor/
 pnpm ingest               # data/components.json, data/tokens.json, data/index.json
 pnpm eval:retrieval       # recall@5 per query and overall
 pnpm dev                  # http://localhost:3000 (generate + preview), /search
-pnpm eval:generation      # planner + generator on the 20 eval queries
+pnpm eval:generation      # plan, generate, validate and repair on the 20 eval queries
 pnpm eval:render          # render that output in the preview frame
 ```
 
-`pnpm test` runs the unit and contract tests, `pnpm test:e2e` the Playwright end-to-end test (with a fake
+`pnpm test` runs the unit and contract tests, `pnpm test:e2e` the Playwright end-to-end tests (with a fake
 model server), `pnpm lint` and `pnpm typecheck` the static checks. `pnpm dev` and `pnpm build` run
 `pnpm preview:build` first.
 
@@ -46,6 +47,10 @@ change only. Keys stay in server-side env vars; they are never sent to the brows
 | `local` (default) | `@huggingface/transformers`, `Xenova/all-MiniLM-L6-v2` unless `EMBED_MODEL` is set. No key. Downloads the model from huggingface.co on first use. |
 | `openai-compat` | `POST {EMBED_BASE_URL}/embeddings`: OpenAI, Ollama (`http://localhost:11434/v1`, e.g. `nomic-embed-text`), LM Studio, vLLM. |
 | `voyage` | Voyage AI, the embeddings provider Anthropic recommends. Needs `EMBED_API_KEY`. Sends `input_type` document/query. |
+
+To offer more than one chat model in the app, add `CHAT_2_*` to `CHAT_5_*` (same fields as `CHAT_*`), for
+example a local Ollama model next to Claude. `GET /api/providers` lists their ids (never keys or URLs) and the
+studio shows a model switcher.
 
 `completeJson()` in `lib/providers/structured.ts` validates structured output with zod and retries once
 with the validation error. Contract tests (`tests/contract/`) run one suite against every adapter with
@@ -80,8 +85,10 @@ HTTP mocked by msw.
    and the design-token classes, and writes one TSX file that default-exports a component, imports only
    those components (plus `react`, `lucide-react`, `sonner`), and uses tokens instead of raw colors.
 
-`POST /api/generate { prompt }` streams NDJSON: `plan`, `context`, `code` deltas, then `done`
-(code, token usage, timings) or `error`.
+`POST /api/generate { prompt, provider? }` streams NDJSON: `plan`, `context`, `code` deltas, then `done`
+(code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and asks the
+generator to update its previous code: the feedback is either a validation report (repair) or the user's
+follow-up instruction.
 
 ## Live preview
 
@@ -93,6 +100,36 @@ the TSX, the Tailwind browser compiler generates the classes it uses, and an err
 render errors. Code goes in and results (rendered, compile error, runtime error) come back via
 `postMessage`. The page has mobile/tablet/desktop viewports and a light/dark switch.
 
+## Validation and repair
+
+Every result is checked in the browser before the user sees it as done:
+
+- **Type check** (`lib/validate/typecheck.ts`): the TypeScript compiler runs in a Web Worker against the
+  library's own `.d.ts` (emitted from the vendored components) plus React's and lucide-react's types.
+  `pnpm preview:build` packs them into `public/preview/build/types.json` (about 7 MB, 1 MB gzipped, loaded on
+  the first check).
+- **Lint** (`lib/validate/lint.ts`): no raw colors (hex, `rgb()`, Tailwind palette classes like
+  `text-red-500`; use tokens), no bare HTML where the library has a component (`<button>`, `<input
+  type="checkbox">`, `<table>`, …), only allowed imports, and a default export.
+- **Render and accessibility**: the preview frame reports compile and runtime errors and runs axe-core on the
+  rendered result. Serious and critical violations count as problems.
+- **Network lockdown**: the frame is served with a CSP (`lib/preview-csp.ts`) that allows only its own
+  scripts and styles, so generated code can't make requests.
+
+If anything fails, the problems go back to the generator ("Validation found these problems…") and the
+result is checked again, up to 3 repairs. The chat shows the problem count per attempt, for example `3 → 1 → 0`.
+
+## Studio
+
+- Chat on the left, the generated code in the middle (editable: changes re-check and re-render after a short
+  pause), the preview on the right.
+- **Click-to-edit**: "Pick element", then click something in the preview. The preview's copy of the code
+  carries the source line of each JSX element, so the next instruction goes to the model scoped to that
+  line ("Change only the element that starts at line 23…").
+- **Components used**, with links to their docs and the planner's reason for each.
+- **History**: a version per turn, "Save version" for manual edits, and restore.
+- **Export**: copy the code or download `Generated.tsx`.
+
 ## Eval
 
 `eval/queries.json` holds 20 realistic UI requests with the components each should use.
@@ -101,28 +138,37 @@ saves `eval/results/retrieval-<provider>.json`, and rebuilds `eval/results/retri
 column per provider run so far. To compare providers, change `EMBED_*`, then `pnpm ingest` and
 `pnpm eval:retrieval` again.
 
-`pnpm eval:generation` runs the planner and generator for each query with the configured chat provider and
-records component recall and precision against the expected components, imports that don't exist, tokens and
-latency (`eval/results/generation.md`, one row per provider). `pnpm eval:render` renders that code in the
+`pnpm eval:generation` runs the planner and generator for each query with the configured chat provider, then
+the same checks as the app (lint, type check, render and axe in headless Chromium) and up to 3 repairs
+(`--retries N`, `--limit N`). It records first-pass and final success, average repairs, component recall and
+precision against the expected components, imports that don't exist, tokens and latency
+(`eval/results/generation.md`, one row per provider; run it once per `CHAT_*` setting to compare two models). `pnpm eval:render` renders that code in the
 real preview frame in headless Chromium and counts what renders (`eval/results/render.md`).
 
 Results so far:
 
 - **Preview runtime:** all 166 library examples that use only allowed imports render
   (`pnpm eval:render --examples`, `eval/results/render-examples.md`).
-- **Retrieval and generation:** not recorded yet. The cloud environment these phases were built in could
-  not reach huggingface.co and had no model keys. Run the evals locally with your `.env`.
+- **Accessibility of the library itself:** axe finds issues in some of those examples too, mostly
+  `color-contrast` (13) and `button-name` (13, icon-only buttons without a label in the examples).
+- **Retrieval, generation and the repair loop with real models:** not recorded yet. The cloud environment
+  these phases were built in could not reach huggingface.co and had no model keys. Run the evals locally with
+  your `.env`. With the fake model server the pipeline works end to end (draft with a lint problem, one
+  repair, clean).
 
 ## Known limits
 
-- The preview frame doesn't block network access from generated code; it can't read anything from the app,
-  but it could make requests. A CSP for the frame is planned with Phase 4 validation.
-- `esbuild.wasm` is about 14 MB (loaded once, then cached).
+- `esbuild.wasm` is about 14 MB and the type bundle about 7 MB (each loaded once, then cached).
+- Click-to-edit only finds elements whose component passes unknown props through to the DOM (most of the
+  library does). The scope is an instruction to the model, not enforced; check the diff in History.
+- Some axe findings come from the library's defaults (for example muted text contrast), so the repair loop
+  can spend its retries on problems the model can't fix within the rules.
+- History lives in the page only; a reload starts fresh (no database, by design).
 
 - The `form` component has no Radix docs page upstream, so its record has no description.
 - `openai-compat` embeddings ignore document/query `kind`; models that want prefixes (nomic, bge) lose a little recall.
 - The library's own dependencies (radix-ui, cmdk, recharts, …) are installed at the versions shadcn's
-  app uses at the pinned commit, ready for the Phase 3 preview.
+  app uses at the pinned commit.
 
 ## License
 

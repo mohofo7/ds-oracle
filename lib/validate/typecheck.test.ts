@@ -1,0 +1,40 @@
+import path from "node:path";
+import ts from "typescript";
+import { beforeAll, describe, expect, it } from "vitest";
+import { buildTypeBundle } from "./types-bundle";
+import { createTypechecker } from "./typecheck";
+
+// Needs vendor/ (pnpm vendor). Building the bundle takes a few seconds.
+describe("typecheck against the library's .d.ts", () => {
+  let check: ReturnType<typeof createTypechecker>;
+  beforeAll(() => {
+    check = createTypechecker(ts, buildTypeBundle(path.resolve(".")));
+  }, 60_000);
+
+  it("accepts valid code", () => {
+    const code = `import { useState } from "react"
+import { Mail } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Card, CardHeader, CardTitle } from "@/components/ui/card"
+export default function A() {
+  const [n, setN] = useState(0)
+  return <Card><CardHeader><CardTitle>{n}</CardTitle></CardHeader><Button variant="outline" size="sm" onClick={() => { setN(n + 1); toast("hi") }}><Mail />Go</Button></Card>
+}`;
+    expect(check(code)).toEqual([]);
+  }, 60_000);
+
+  it("reports wrong props, missing exports and unknown modules with line numbers", () => {
+    const code = `import { Button } from "@/components/ui/button"
+import { CardBody } from "@/components/ui/card"
+import axios from "axios"
+export default function A() {
+  return <Button variant="huge">x</Button>
+}`;
+    const problems = check(code);
+    const text = problems.map((p) => `${p.line}: ${p.message}`).join("\n");
+    expect(text).toMatch(/2: TS2305.*CardBody/);
+    expect(text).toMatch(/3: TS2307.*axios/);
+    expect(text).toMatch(/5: TS2322.*huge/);
+  });
+});

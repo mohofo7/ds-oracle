@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { chromium } from "@playwright/test";
 import { EXTRA_ALLOWED_IMPORTS, parseImports } from "../lib/generate/analyze";
 import { normalizeImports } from "../lib/ingest/extract";
+import { PREVIEW_CSP } from "../lib/preview-csp";
 import type { GenerationRun } from "./metrics";
 
 const PUBLIC = path.resolve("public");
@@ -25,46 +26,64 @@ const RENDER_ONCE = `window.__renderOnce = (id, code) => new Promise((resolve) =
     if (!e.data || e.data.id !== id || (e.data.type !== "rendered" && e.data.type !== "error")) return;
     window.removeEventListener("message", on);
     clearTimeout(timer);
-    resolve(e.data.type === "rendered" ? { ok: true } : { ok: false, phase: e.data.phase, message: e.data.message });
+    resolve(e.data.type === "rendered" ? { ok: true, violations: e.data.violations } : { ok: false, phase: e.data.phase, message: e.data.message });
   };
   window.addEventListener("message", on);
   window.postMessage({ type: "render", id, code }, "*");
 })`;
 
-export interface RenderResult { id: string; ok: boolean; phase?: string; message?: string }
+export interface AxeViolation { id: string; impact: string | null; help: string; targets: string[] }
+export interface RenderResult { id: string; ok: boolean; phase?: string; message?: string; violations?: AxeViolation[] }
 
 /** Static server for public/, enough for the frame and its assets. */
 function serve(): Promise<http.Server> {
   const server = http.createServer((req, res) => {
     const file = path.join(PUBLIC, decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
-    res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    res.writeHead(200, {
+      "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+      ...(file.endsWith("frame.html") && { "content-security-policy": PREVIEW_CSP }),
+    });
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
+/** A headless browser on the real preview frame, kept open across renders. */
+export async function createRenderer() {
   if (!fs.existsSync(path.join(PUBLIC, "preview/build/runtime.js"))) throw new Error("Run pnpm preview:build first.");
   const server = await serve();
   const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
-    // A string, not a function: tsx's keepNames helpers don't exist in the page.
-    await page.evaluate(RENDER_ONCE);
-    const out: RenderResult[] = [];
-    let id = 0;
-    for (const item of items) {
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
+  // A string, not a function: tsx's keepNames helpers don't exist in the page.
+  await page.evaluate(RENDER_ONCE);
+  let id = 0;
+  return {
+    async render(code: string): Promise<Omit<RenderResult, "id">> {
       id += 1;
-      const r = (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(item.code)})`)) as Omit<RenderResult, "id">;
+      return (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(code)})`)) as Omit<RenderResult, "id">;
+    },
+    async close() {
+      await browser.close();
+      server.close();
+    },
+  };
+}
+
+export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
+  const renderer = await createRenderer();
+  try {
+    const out: RenderResult[] = [];
+    for (const item of items) {
+      const r = await renderer.render(item.code);
       out.push({ id: item.id, ...r });
-      console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? "" : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
+      const axe = r.violations?.length ? `  axe: ${r.violations.map((v) => `${v.id}(${v.impact})`).join(", ")}` : "";
+      console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? axe : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
     }
     return out;
   } finally {
-    await browser.close();
-    server.close();
+    await renderer.close();
   }
 }
 

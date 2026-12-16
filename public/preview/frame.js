@@ -1,6 +1,8 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
-//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }
-//   out: { type: "ready" } | { type: "rendered", id } | { type: "error", id, phase: "compile" | "runtime", message }
+//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
+//   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
+//        | { type: "select", line, tag, text }   (click-to-edit: an element the user clicked in select mode)
+// `violations` are axe-core accessibility results for the rendered UI.
 (function () {
   "use strict";
   var modules = window.__previewModules;
@@ -36,7 +38,7 @@
       fail(this.props.id, "runtime", error);
     };
     B.prototype.componentDidMount = function () {
-      if (!this.state.error) post({ type: "rendered", id: this.props.id });
+      if (!this.state.error) audit(this.props.id);
     };
     B.prototype.render = function () {
       return this.state.error ? null : this.props.children;
@@ -45,6 +47,33 @@
   })();
 
   var reactRoot = null;
+
+  // Rules about whole pages, not components rendered into a frame.
+  var AXE_OFF = { region: { enabled: false }, "page-has-heading-one": { enabled: false }, "landmark-one-main": { enabled: false } };
+
+  function audit(id) {
+    // Let effects settle and the Tailwind compiler apply styles (color contrast depends on them).
+    setTimeout(function () {
+      if (id !== current) return;
+      window.axe
+        .run(document.getElementById("root"), { rules: AXE_OFF, resultTypes: ["violations"] })
+        .then(function (r) {
+          if (id !== current) return;
+          var violations = r.violations.map(function (v) {
+            return {
+              id: v.id,
+              impact: v.impact,
+              help: v.help,
+              targets: v.nodes.slice(0, 3).map(function (n) { return n.target.join(" "); }),
+            };
+          });
+          post({ type: "rendered", id: id, violations: violations });
+        })
+        .catch(function (e) {
+          post({ type: "rendered", id: id, violations: [], axeError: String(e && e.message ? e.message : e) });
+        });
+    }, 150);
+  }
 
   async function render(id, code) {
     current = id;
@@ -79,11 +108,49 @@
     );
   }
 
+  // Click-to-edit: in select mode, hovering outlines an element with a source line and a click picks it.
+  var selecting = false;
+  var hovered = null;
+  function target(e) {
+    return e.target && e.target.closest ? e.target.closest("[data-dso-line]") : null;
+  }
+  function unhover() {
+    if (hovered) hovered.style.outline = hovered.__dsoOutline || "";
+    hovered = null;
+  }
+  document.addEventListener("mouseover", function (e) {
+    if (!selecting) return;
+    var el = target(e);
+    if (el === hovered) return;
+    unhover();
+    if (!el) return;
+    hovered = el;
+    el.__dsoOutline = el.style.outline;
+    el.style.outline = "2px solid #2563eb";
+  }, true);
+  document.addEventListener("click", function (e) {
+    if (!selecting) return;
+    var el = target(e);
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    post({
+      type: "select",
+      line: Number(el.getAttribute("data-dso-line")),
+      tag: el.getAttribute("data-slot") || el.tagName.toLowerCase(),
+      text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 80),
+    });
+  }, true);
+
   window.addEventListener("message", function (e) {
     if (e.source !== parent || !e.data || typeof e.data !== "object") return;
     if (e.data.type === "render" && typeof e.data.code === "string") render(e.data.id, e.data.code);
     // The parent may attach its listener after our first "ready" (hydration race), so it can ask again.
     if (e.data.type === "hello") post({ type: "ready" });
+    if (e.data.type === "select-mode") {
+      selecting = Boolean(e.data.on);
+      if (!selecting) unhover();
+    }
     if (e.data.type === "theme") document.documentElement.classList.toggle("dark", Boolean(e.data.dark));
   });
   // Errors from event handlers and async code after the first render.

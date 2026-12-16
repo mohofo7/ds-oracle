@@ -1,110 +1,357 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { analyze, type Analysis } from "@/lib/client/analysis";
 import type { Plan } from "@/lib/generate/prompts";
-import { Preview } from "./preview";
+import { formatProblems, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
+import { Preview, type PreviewHandle, type Selection } from "./preview";
 
 type Event =
   | { type: "plan"; plan: Plan; unknownCandidates: string[] }
   | { type: "context"; components: string[] }
   | { type: "code"; delta: string }
-  | { type: "done"; code: string; usage: { inputTokens: number; outputTokens: number }; ms: { plan: number; generate: number } }
+  | { type: "done"; code: string; usage: { inputTokens: number; outputTokens: number } }
   | { type: "error"; message: string };
 
+interface Turn {
+  role: "user" | "assistant";
+  text: string;
+  /** Problems found per attempt (assistant turns): [2, 0] means one repair fixed two problems. */
+  attempts?: number[];
+}
+interface Version {
+  id: number;
+  label: string;
+  code: string;
+}
+
+/** Repair rounds after the first draft, as in the generation eval. */
+const MAX_RETRIES = 3;
+const EDIT_DEBOUNCE_MS = 600;
+
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
+const button = `rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 ${focusRing}`;
+const primary = `rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`;
 
-/** Minimal generate-and-preview UI. The full chat/code layout comes in Phase 5. */
+/** Stream one /api/generate call; returns the plan (first turn only) and the final code. */
+async function callGenerate(body: object, onDelta: (text: string) => void) {
+  const res = await fetch("/api/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  let text = "";
+  let plan: Plan | undefined;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    for (const line of lines.filter(Boolean)) {
+      const ev = JSON.parse(line) as Event;
+      if (ev.type === "plan") plan = ev.plan;
+      else if (ev.type === "code") onDelta((text += ev.delta));
+      else if (ev.type === "error") throw new Error(ev.message);
+      else if (ev.type === "done") return { plan, code: ev.code };
+    }
+  }
+  throw new Error("The stream ended before the code was done.");
+}
+
+/** Follow-up instruction, scoped to the element picked in the preview when there is one. */
+function followUp(instruction: string, sel: Selection | null): string {
+  if (!sel) return instruction;
+  const what = `<${sel.tag}>${sel.text ? ` "${sel.text.slice(0, 80)}"` : ""}`;
+  return `Change only the element that starts at line ${sel.line} (${what}) and its children: ${instruction}\nLeave the rest of the file as it is.`;
+}
+
+/** Chat on the left, editable code in the middle, sandboxed preview on the right. */
 export function Studio() {
-  const [prompt, setPrompt] = useState("Settings page with a profile form and a danger zone");
-  const [busy, setBusy] = useState(false);
-  const [plan, setPlan] = useState<Plan | null>(null);
-  const [stream, setStream] = useState("");
-  const [code, setCode] = useState<string | null>(null);
+  const preview = useRef<PreviewHandle>(null);
+  const [providers, setProviders] = useState<string[]>([]);
+  const [provider, setProvider] = useState("");
+  const [input, setInput] = useState("Settings page with a profile form and a danger zone");
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [stats, setStats] = useState<string | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [request, setRequest] = useState("");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [code, setCode] = useState("");
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [used, setUsed] = useState<Analysis["used"]>([]);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [copied, setCopied] = useState(false);
+  const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const checkId = useRef(0);
 
-  async function run(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setPlan(null);
-    setStream("");
-    setError(null);
-    setStats(null);
+  useEffect(() => {
+    void fetch("/api/providers")
+      .then((r) => r.json() as Promise<{ providers?: string[] }>)
+      .then((d) => setProviders(d.providers ?? []))
+      .catch(() => setProviders([]));
+  }, []);
+
+  /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
+  async function check(c: string): Promise<Problem[] | null> {
+    const id = ++checkId.current;
+    let a: Analysis;
     try {
-      const res = await fetch("/api/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }) });
-      if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buf = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += value;
-        const lines = buf.split("\n");
-        buf = lines.pop() ?? "";
-        for (const line of lines.filter(Boolean)) handle(JSON.parse(line) as Event);
+      a = await analyze(c);
+    } catch {
+      a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
+    }
+    const r = await preview.current!.render(a.annotated);
+    if (r.phase === "superseded" || id !== checkId.current) return null;
+    const all = [...a.problems, ...renderProblems(r)];
+    setUsed(a.used);
+    setProblems(all);
+    return all;
+  }
+
+  function saveVersion(c: string, label: string) {
+    setVersions((v) => [...v, { id: v.length + 1, label, code: c }]);
+  }
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    const instruction = input.trim();
+    if (instruction.length < 3 || busy) return;
+    const first = !plan;
+    const scoped = first ? instruction : followUp(instruction, selection);
+    setTurns((t) => [...t, { role: "user", text: selection && !first ? `${instruction} (on <${selection.tag}> at line ${selection.line})` : instruction }]);
+    setInput("");
+    setError(null);
+    setSelection(null);
+    setSelecting(false);
+    try {
+      let p = plan;
+      let req = request;
+      let c: string;
+      setBusy(first ? "Planning and writing…" : "Applying the change…");
+      if (first) {
+        const r = await callGenerate({ prompt: instruction, provider: provider || undefined }, setCode);
+        p = r.plan ?? null;
+        req = instruction;
+        c = r.code;
+        setPlan(p);
+        setRequest(req);
+      } else {
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, revise: { plan: p, code, feedback: scoped } }, setCode)).code;
       }
+      setCode(c);
+      // Validate, and feed problems back to the model until clean or out of retries.
+      const attempts: number[] = [];
+      for (let i = 0; ; i++) {
+        setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
+        const found = (await check(c)) ?? [];
+        attempts.push(found.length);
+        if (!found.length || i >= MAX_RETRIES) break;
+        setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, setCode)).code;
+        setCode(c);
+      }
+      const left = attempts.at(-1)!;
+      const summary = first && p ? `${p.summary} ` : "";
+      setTurns((t) => [
+        ...t,
+        { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}`, attempts },
+      ]);
+      saveVersion(c, instruction.slice(0, 60));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  function handle(ev: Event) {
-    if (ev.type === "plan") setPlan(ev.plan);
-    else if (ev.type === "code") setStream((s) => s + ev.delta);
-    else if (ev.type === "done") {
-      setCode(ev.code);
-      setStats(`${ev.usage.inputTokens} in / ${ev.usage.outputTokens} out tokens · plan ${(ev.ms.plan / 1000).toFixed(1)} s · code ${(ev.ms.generate / 1000).toFixed(1)} s`);
-    } else if (ev.type === "error") setError(ev.message);
+  function edit(next: string) {
+    setCode(next);
+    clearTimeout(editTimer.current);
+    editTimer.current = setTimeout(() => void check(next), EDIT_DEBOUNCE_MS);
   }
 
+  function restore(v: Version) {
+    setCode(v.code);
+    void check(v.code);
+  }
+
+  function reset() {
+    setTurns([]);
+    setPlan(null);
+    setRequest("");
+    setCode("");
+    setProblems([]);
+    setUsed([]);
+    setVersions([]);
+    setSelection(null);
+    setSelecting(false);
+    setError(null);
+  }
+
+  async function copy() {
+    await navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  function download() {
+    const url = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
+    const a = Object.assign(document.createElement("a"), { href: url, download: "Generated.tsx" });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const reasonFor = (name: string) => plan?.parts.filter((p) => p.components.includes(name)).map((p) => `${p.name}: ${p.reason}`) ?? [];
+  const unsaved = code && code !== versions.at(-1)?.code;
+
   return (
-    <div className="grid min-h-0 flex-1 gap-4 p-4 lg:grid-cols-[minmax(320px,2fr)_3fr]">
-      <div className="flex min-h-0 flex-col gap-3">
-        <form onSubmit={run} className="flex flex-col gap-2">
-          <label htmlFor="prompt" className="text-sm font-medium">
-            Describe the UI
-          </label>
-          <textarea
-            id="prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            rows={3}
-            className={`rounded-md border border-zinc-300 bg-transparent p-2 text-sm dark:border-zinc-700 ${focusRing}`}
-          />
-          <button type="submit" disabled={busy || prompt.trim().length < 3} className={`self-start rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`}>
-            {busy ? "Generating…" : "Generate"}
-          </button>
-        </form>
+    <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 xl:grid-cols-[minmax(280px,1fr)_minmax(320px,1.3fr)_minmax(360px,1.7fr)]">
+      <section aria-label="Chat" className="flex min-h-0 flex-col gap-3">
+        <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto text-sm" aria-live="polite">
+          {turns.map((t, i) => (
+            <li key={i} className={t.role === "user" ? "self-end rounded-md bg-zinc-100 px-3 py-2 dark:bg-zinc-800" : "px-1"}>
+              {t.text}
+              {t.attempts && t.attempts.length > 1 && <span className="block text-xs text-zinc-500">Problems per attempt: {t.attempts.join(" → ")}</span>}
+            </li>
+          ))}
+          {busy && <li className="px-1 text-zinc-500">{busy}</li>}
+        </ol>
         {error && (
           <p role="alert" className="rounded-md border border-red-300 p-2 text-sm text-red-800 dark:text-red-300">
             {error}
           </p>
         )}
-        {plan && (
-          <section aria-label="Plan" className="text-sm">
-            <h2 className="font-medium">Plan</h2>
-            <p className="text-zinc-600 dark:text-zinc-400">{plan.summary}</p>
-            <ul className="mt-1 list-disc pl-5">
-              {plan.parts.map((p) => (
-                <li key={p.name}>
-                  <span className="font-medium">{p.name}</span>: {p.components.join(", ") || "no catalog match"} <span className="text-zinc-500">({p.reason})</span>
+        <form onSubmit={send} className="flex flex-col gap-2">
+          <label htmlFor="prompt" className="text-sm font-medium">
+            {plan ? "Ask for a change" : "Describe the UI"}
+          </label>
+          {selection && (
+            <p className="flex items-center gap-2 text-xs">
+              <span className="rounded bg-blue-100 px-2 py-1 text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+                Editing &lt;{selection.tag}&gt; at line {selection.line}
+                {selection.text && ` "${selection.text.slice(0, 40)}"`}
+              </span>
+              <button type="button" className={button} onClick={() => setSelection(null)}>
+                Clear
+              </button>
+            </p>
+          )}
+          <textarea
+            id="prompt"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.form?.requestSubmit()}
+            rows={3}
+            className={`rounded-md border border-zinc-300 bg-transparent p-2 text-sm dark:border-zinc-700 ${focusRing}`}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={!!busy || input.trim().length < 3} className={primary}>
+              {plan ? "Send" : "Generate"}
+            </button>
+            {plan && (
+              <button type="button" aria-pressed={selecting} disabled={!!busy} onClick={() => setSelecting(!selecting)} className={button}>
+                {selecting ? "Click an element…" : "Pick element"}
+              </button>
+            )}
+            {plan && (
+              <button type="button" disabled={!!busy} onClick={reset} className={button}>
+                New
+              </button>
+            )}
+            {providers.length > 1 && (
+              <label className="ml-auto flex items-center gap-1 text-xs">
+                Model
+                <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={`rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-700 ${focusRing}`}>
+                  {providers.map((id, i) => (
+                    <option key={id} value={i === 0 ? "" : id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        </form>
+        {used.length > 0 && (
+          <section aria-label="Components used" className="text-sm">
+            <h2 className="font-medium">Components used</h2>
+            <ul className="mt-1 flex flex-col gap-1">
+              {used.map((u) => (
+                <li key={u.name}>
+                  <a href={u.docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                    {u.title}
+                  </a>
+                  {reasonFor(u.name).map((r) => (
+                    <span key={r} className="block text-xs text-zinc-500">
+                      {r}
+                    </span>
+                  ))}
                 </li>
               ))}
             </ul>
           </section>
         )}
-        {stream && (
-          <section aria-label="Code" className="flex min-h-0 flex-1 flex-col">
-            <h2 className="text-sm font-medium">Code {stats && <span className="font-normal text-zinc-500">· {stats}</span>}</h2>
-            <pre tabIndex={0} className={`mt-1 min-h-0 flex-1 overflow-auto rounded-md bg-zinc-100 p-2 text-xs dark:bg-zinc-900 ${focusRing}`}>
-              <code>{code ?? stream}</code>
-            </pre>
+        {versions.length > 0 && (
+          <section aria-label="History" className="text-sm">
+            <h2 className="font-medium">History</h2>
+            <ol className="mt-1 flex flex-col gap-1">
+              {versions.map((v) => (
+                <li key={v.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate">
+                    v{v.id} · {v.label}
+                  </span>
+                  <button type="button" disabled={!!busy || v.code === code} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
+                    {v.code === code ? "Current" : "Restore"}
+                  </button>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
-      </div>
-      <Preview code={code} />
+      </section>
+
+      <section aria-label="Code" className="flex min-h-[320px] flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-medium">Code</h2>
+          <button type="button" disabled={!code || !!busy || !unsaved} onClick={() => saveVersion(code, "Manual edit")} className={button}>
+            Save version
+          </button>
+          <button type="button" disabled={!code} onClick={() => void copy()} className={button}>
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <button type="button" disabled={!code} onClick={download} className={button}>
+            Download .tsx
+          </button>
+        </div>
+        <textarea
+          aria-label="Generated code"
+          value={code}
+          onChange={(e) => edit(e.target.value)}
+          readOnly={!!busy}
+          spellCheck={false}
+          placeholder="Generated code appears here. Edit it to update the preview."
+          className={`min-h-[320px] flex-1 resize-none rounded-md bg-zinc-100 p-2 font-mono text-xs dark:bg-zinc-900 ${focusRing}`}
+        />
+        {problems.length > 0 && (
+          <section aria-label="Problems" className="max-h-40 overflow-auto rounded-md border border-amber-300 p-2 text-xs">
+            <h3 className="font-medium">
+              {problems.length} problem{problems.length > 1 ? "s" : ""}
+            </h3>
+            <pre className="whitespace-pre-wrap">{formatProblems(problems)}</pre>
+          </section>
+        )}
+      </section>
+
+      <Preview
+        ref={preview}
+        selecting={selecting}
+        onSelect={(s) => {
+          setSelection(s);
+          setSelecting(false);
+        }}
+      />
     </div>
   );
 }

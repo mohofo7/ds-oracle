@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, DEFAULT_LOCAL_EMBED_MODEL, loadChatConfig, loadEmbedConfig } from "./config";
+import { ConfigError, DEFAULT_LOCAL_EMBED_MODEL, loadChatConfig, loadChatConfigs, loadEmbedConfig } from "./config";
 
 describe("loadChatConfig", () => {
   it("parses anthropic", () => {
@@ -39,5 +39,18 @@ describe("loadEmbedConfig", () => {
     expect(() => loadEmbedConfig({ EMBED_PROVIDER: "voyage", EMBED_MODEL: "voyage-3.5" })).toThrow(/EMBED_API_KEY/);
     expect(() => loadEmbedConfig({ EMBED_PROVIDER: "openai-compat", EMBED_MODEL: "x" })).toThrow(/EMBED_BASE_URL/);
     expect(() => loadEmbedConfig({ EMBED_PROVIDER: "openai-compat", EMBED_BASE_URL: "http://x/v1" })).toThrow(/EMBED_MODEL/);
+  });
+});
+
+describe("loadChatConfigs", () => {
+  it("returns the default provider then numbered extras", () => {
+    const cs = loadChatConfigs({
+      CHAT_MODEL: "m", CHAT_API_KEY: "k",
+      CHAT_3_PROVIDER: "openai-compat", CHAT_3_MODEL: "llama3.1", CHAT_3_BASE_URL: "http://localhost:11434/v1",
+    });
+    expect(cs.map((c) => `${c.provider}:${c.model}`)).toEqual(["anthropic:m", "openai-compat:llama3.1"]);
+  });
+  it("names the prefixed variable in errors", () => {
+    expect(() => loadChatConfigs({ CHAT_MODEL: "m", CHAT_API_KEY: "k", CHAT_2_PROVIDER: "openai-compat", CHAT_2_MODEL: "x" })).toThrow(/CHAT_2_BASE_URL/);
   });
 });
