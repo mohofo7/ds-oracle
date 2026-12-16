@@ -1,6 +1,7 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
 //   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }
-//   out: { type: "ready" } | { type: "rendered", id } | { type: "error", id, phase: "compile" | "runtime", message }
+//   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
+// `violations` are axe-core accessibility results for the rendered UI.
 (function () {
   "use strict";
   var modules = window.__previewModules;
@@ -36,7 +37,7 @@
       fail(this.props.id, "runtime", error);
     };
     B.prototype.componentDidMount = function () {
-      if (!this.state.error) post({ type: "rendered", id: this.props.id });
+      if (!this.state.error) audit(this.props.id);
     };
     B.prototype.render = function () {
       return this.state.error ? null : this.props.children;
@@ -45,6 +46,33 @@
   })();
 
   var reactRoot = null;
+
+  // Rules about whole pages, not components rendered into a frame.
+  var AXE_OFF = { region: { enabled: false }, "page-has-heading-one": { enabled: false }, "landmark-one-main": { enabled: false } };
+
+  function audit(id) {
+    // Let effects settle and the Tailwind compiler apply styles (color contrast depends on them).
+    setTimeout(function () {
+      if (id !== current) return;
+      window.axe
+        .run(document.getElementById("root"), { rules: AXE_OFF, resultTypes: ["violations"] })
+        .then(function (r) {
+          if (id !== current) return;
+          var violations = r.violations.map(function (v) {
+            return {
+              id: v.id,
+              impact: v.impact,
+              help: v.help,
+              targets: v.nodes.slice(0, 3).map(function (n) { return n.target.join(" "); }),
+            };
+          });
+          post({ type: "rendered", id: id, violations: violations });
+        })
+        .catch(function (e) {
+          post({ type: "rendered", id: id, violations: [], axeError: String(e && e.message ? e.message : e) });
+        });
+    }, 150);
+  }
 
   async function render(id, code) {
     current = id;

@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { chromium } from "@playwright/test";
 import { EXTRA_ALLOWED_IMPORTS, parseImports } from "../lib/generate/analyze";
 import { normalizeImports } from "../lib/ingest/extract";
+import { PREVIEW_CSP } from "../lib/preview-csp";
 import type { GenerationRun } from "./metrics";
 
 const PUBLIC = path.resolve("public");
@@ -25,20 +26,24 @@ const RENDER_ONCE = `window.__renderOnce = (id, code) => new Promise((resolve) =
     if (!e.data || e.data.id !== id || (e.data.type !== "rendered" && e.data.type !== "error")) return;
     window.removeEventListener("message", on);
     clearTimeout(timer);
-    resolve(e.data.type === "rendered" ? { ok: true } : { ok: false, phase: e.data.phase, message: e.data.message });
+    resolve(e.data.type === "rendered" ? { ok: true, violations: e.data.violations } : { ok: false, phase: e.data.phase, message: e.data.message });
   };
   window.addEventListener("message", on);
   window.postMessage({ type: "render", id, code }, "*");
 })`;
 
-export interface RenderResult { id: string; ok: boolean; phase?: string; message?: string }
+export interface AxeViolation { id: string; impact: string | null; help: string; targets: string[] }
+export interface RenderResult { id: string; ok: boolean; phase?: string; message?: string; violations?: AxeViolation[] }
 
 /** Static server for public/, enough for the frame and its assets. */
 function serve(): Promise<http.Server> {
   const server = http.createServer((req, res) => {
     const file = path.join(PUBLIC, decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname));
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return void res.writeHead(404).end();
-    res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+    res.writeHead(200, {
+      "content-type": TYPES[path.extname(file)] ?? "application/octet-stream",
+      ...(file.endsWith("frame.html") && { "content-security-policy": PREVIEW_CSP }),
+    });
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
@@ -59,7 +64,8 @@ export async function renderAll(items: { id: string; code: string }[]): Promise<
       id += 1;
       const r = (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(item.code)})`)) as Omit<RenderResult, "id">;
       out.push({ id: item.id, ...r });
-      console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? "" : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
+      const axe = r.violations?.length ? `  axe: ${r.violations.map((v) => `${v.id}(${v.impact})`).join(", ")}` : "";
+      console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? axe : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
     }
     return out;
   } finally {
