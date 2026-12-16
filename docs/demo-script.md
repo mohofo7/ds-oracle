@@ -13,4 +13,6 @@ light mode. Run `pnpm ingest` first so search hints and `/search` work.
 | 1:30–1:45 | New, switch Library to Mantine, generate "Login screen with email, password and remember me" | "The same pipeline works for a second library, Mantine, ingested through the same path." |
 | 1:45–2:00 | Dark mode and Mobile; Copy / Download .tsx; then the /search page with scores | "Export the file, check it on mobile and in dark mode. Providers are pluggable: Claude, any OpenAI-compatible API, or a local model." |
 
+For a site without live generation, show `/gallery` instead: pick a run, step from Draft to the last repair, and the preview follows.
+
 To refresh the README GIF (fake model, no key needed): `pnpm demo:record`.

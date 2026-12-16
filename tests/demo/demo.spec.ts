@@ -5,6 +5,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("studio walkthrough", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" }); // Next's dev badge
   await pause(800);
   const prompt = page.getByLabel("Describe the UI");

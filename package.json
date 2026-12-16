@@ -13,6 +13,7 @@
     "providers:check": "node --env-file-if-exists=.env --import tsx scripts/providers-check.ts",
     "vendor": "bash scripts/vendor.sh && bash scripts/vendor-mantine.sh",
     "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts",
+    "gallery": "node --env-file-if-exists=.env --import tsx scripts/gallery.ts",
     "eval:retrieval": "node --env-file-if-exists=.env --import tsx eval/retrieval.ts",
     "eval:generation": "node --env-file-if-exists=.env --import tsx eval/generation.ts",
     "preview:build": "tsx scripts/build-preview.ts",

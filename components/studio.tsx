@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
 import type { Plan } from "@/lib/generate/prompts";
@@ -35,8 +36,10 @@ const button = `rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zin
 const primary = `rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`;
 
 /** Stream one /api/generate call; returns the plan (first turn only) and the final code. */
-async function callGenerate(body: object, onDelta: (text: string) => void) {
-  const res = await fetch("/api/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function callGenerate(body: object, accessCode: string, onDelta: (text: string) => void) {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (accessCode) headers["x-access-code"] = accessCode;
+  const res = await fetch("/api/generate", { method: "POST", headers, body: JSON.stringify(body) });
   if (!res.ok || !res.body) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${res.status}`);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
@@ -70,6 +73,9 @@ function followUp(instruction: string, sel: Selection | null): string {
 export function Studio() {
   const preview = useRef<PreviewHandle>(null);
   const [providers, setProviders] = useState<string[]>([]);
+  const [access, setAccess] = useState<"open" | "code" | "off">("open");
+  // Kept for this tab only, so a reload doesn't ask again; never stored beyond the session.
+  const [accessCode, setAccessCode] = useState("");
   const [provider, setProvider] = useState("");
   const [library, setLibrary] = useState<LibraryId>("shadcn");
   const [input, setInput] = useState("Settings page with a profile form and a danger zone");
@@ -90,8 +96,12 @@ export function Studio() {
 
   useEffect(() => {
     void fetch("/api/providers")
-      .then((r) => r.json() as Promise<{ providers?: string[] }>)
-      .then((d) => setProviders(d.providers ?? []))
+      .then((r) => r.json() as Promise<{ providers?: string[]; access?: "open" | "code" | "off" }>)
+      .then((d) => {
+        setProviders(d.providers ?? []);
+        setAccess(d.access ?? "open");
+        setAccessCode(sessionStorage.getItem("dso-access-code") ?? "");
+      })
       .catch(() => setProviders([]));
   }, []);
 
@@ -133,14 +143,14 @@ export function Studio() {
       let c: string;
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
-        const r = await callGenerate({ prompt: instruction, provider: provider || undefined, library }, setCode);
+        const r = await callGenerate({ prompt: instruction, provider: provider || undefined, library }, accessCode, setCode);
         p = r.plan ?? null;
         req = instruction;
         c = r.code;
         setPlan(p);
         setRequest(req);
       } else {
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code, feedback: scoped } }, setCode)).code;
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code, feedback: scoped } }, accessCode, setCode)).code;
       }
       setCode(c);
       // Validate, and feed problems back to the model until clean or out of retries.
@@ -151,7 +161,7 @@ export function Studio() {
         attempts.push(found.length);
         if (!found.length || i >= MAX_RETRIES) break;
         setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, setCode)).code;
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode)).code;
         setCode(c);
       }
       const left = attempts.at(-1)!;
@@ -225,6 +235,37 @@ export function Studio() {
             {error}
           </p>
         )}
+        {access === "off" && (
+          <p className="rounded-md border border-zinc-300 p-3 text-sm dark:border-zinc-700">
+            Live generation is off on this site, so it makes no model calls.{" "}
+            <Link href="/gallery" className="underline underline-offset-4">
+              Browse saved generations
+            </Link>{" "}
+            to see the prompt, plan, repairs and live preview of real runs.
+          </p>
+        )}
+        {access === "code" && (
+          <p className="flex flex-col gap-1 text-sm">
+            <label htmlFor="access-code" className="font-medium">
+              Access code
+            </label>
+            <input
+              id="access-code"
+              type="password"
+              autoComplete="off"
+              value={accessCode}
+              onChange={(e) => {
+                setAccessCode(e.target.value);
+                sessionStorage.setItem("dso-access-code", e.target.value);
+              }}
+              aria-describedby="access-code-help"
+              className={`rounded-md border border-zinc-300 bg-transparent p-2 dark:border-zinc-700 ${focusRing}`}
+            />
+            <span id="access-code-help" className="text-xs text-zinc-600 dark:text-zinc-400">
+              Live generation needs a code from the owner. Without one, see the <Link href="/gallery" className="underline underline-offset-4">gallery</Link>.
+            </span>
+          </p>
+        )}
         <form onSubmit={send} className="flex flex-col gap-2">
           <label htmlFor="prompt" className="text-sm font-medium">
             {plan ? "Ask for a change" : "Describe the UI"}
@@ -249,7 +290,7 @@ export function Studio() {
             className={`rounded-md border border-zinc-300 bg-transparent p-2 text-sm dark:border-zinc-700 ${focusRing}`}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={!!busy || input.trim().length < 3} className={primary}>
+            <button type="submit" disabled={!!busy || access === "off" || input.trim().length < 3} className={primary}>
               {plan ? "Send" : "Generate"}
             </button>
             {plan && (

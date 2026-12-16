@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("prompt streams code, the repair loop fixes it, and the sandboxed preview renders it", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
 
@@ -44,6 +45,7 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
 
 test("the model switcher sends the chosen provider", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Model").selectOption({ label: "openai-compat:mock2" });
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
@@ -53,6 +55,7 @@ test("the model switcher sends the chosen provider", async ({ page }) => {
 
 test("Mantine: the library switcher loads Mantine's preview and repairs Mantine code", async ({ page }) => {
   await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Library").selectOption({ label: "Mantine" });
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
@@ -68,4 +71,24 @@ test("Mantine: the library switcher loads Mantine's preview and repairs Mantine 
   // Dark mode reaches Mantine through its provider.
   await page.getByRole("region", { name: "Preview" }).getByRole("button", { name: "Light" }).click();
   await expect(frame.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+});
+
+test("live generation needs the access code", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toHaveText("Wrong or missing access code.");
+});
+
+test("the gallery replays saved runs without a model: plan, attempts and live preview", async ({ page }) => {
+  await page.goto("/gallery");
+  await page.getByRole("button", { name: /Login screen.*Mantine/ }).click();
+  await expect(page.getByRole("region", { name: "Plan" })).toContainText("A card with a form and a button");
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
+  await expect(page.locator("iframe")).toHaveAttribute("src", /frame-mantine\.html$/);
+  // Step back to the draft: its problems show, and the preview renders that version.
+  await page.getByRole("button", { name: /^Draft · \d+ problems$/ }).click();
+  await expect(page.getByRole("region", { name: "Problems" })).toContainText("no-raw-color");
+  await expect(frame.getByText("Unsaved")).toBeVisible();
 });

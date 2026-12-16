@@ -6,6 +6,7 @@ import { getChatProvider } from "@/lib/providers";
 import { IndexMismatchError } from "@/lib/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
 import { LIBRARY_IDS } from "@/lib/libraries";
+import { checkAccess } from "@/lib/server/access";
 import { clientKey, generateLimiter } from "@/lib/server/rate-limit";
 
 const Body = z.object({
@@ -33,6 +34,9 @@ export const maxDuration = 300;
 export async function POST(request: Request) {
   const wait = generateLimiter().take(clientKey(request));
   if (wait) return Response.json({ error: `Rate limit reached. Try again in ${wait} s.` }, { status: 429, headers: { "retry-after": String(wait) } });
+  // After the rate limit, so guessing codes is rate-limited too.
+  const refused = checkAccess(request);
+  if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback } }." }, { status: 400 });
   const { prompt, provider, library, revise: rev } = parsed.data;

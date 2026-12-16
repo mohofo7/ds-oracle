@@ -9,6 +9,9 @@ export default function Home() {
         <Link href="/search" className="text-sm underline underline-offset-4">
           Search components
         </Link>
+        <Link href="/gallery" className="text-sm underline underline-offset-4">
+          Gallery
+        </Link>
       </header>
       <Studio />
     </main>
