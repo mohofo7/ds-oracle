@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Catalog, ComponentRecord, Tokens } from "../catalog";
 import type { ChatProvider, ChatRequest } from "../providers/types";
-import { cleanPlan, generate, type GenerateEvent } from "./pipeline";
+import { cleanPlan, generate, repairFeedback, revise, type GenerateEvent } from "./pipeline";
 
 const comp = (name: string, exports: string[]): ComponentRecord => ({
   name, title: name, description: `${name} desc`, importPath: `@/components/ui/${name}`, exports, subComponents: [],
@@ -61,4 +61,17 @@ it("generate works without search", async () => {
   const { chat, seen } = fakeChat({ summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["card"] }] }, "x");
   for await (const e of generate("a card", { chat, catalog, tokens })) void e;
   expect(seen[0].messages[0].content).toBe("Request: a card");
+});
+
+it("revise sends the previous code and feedback, and streams the new file", async () => {
+  const { chat, seen } = fakeChat({}, "export default function B() { return null }");
+  const plan = { summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["card"] }] };
+  const events = [];
+  for await (const e of revise("a card", plan, "old code", repairFeedback("- [lint] x"), { chat, catalog, tokens })) events.push(e);
+  const msgs = seen[0].messages;
+  expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+  expect(msgs[1].content).toContain("old code");
+  expect(msgs[2].content).toContain("- [lint] x");
+  expect(seen[0].system).toContain("@/components/ui/card");
+  expect(events.at(-1)).toMatchObject({ type: "done", code: "export default function B() { return null }\n" });
 });

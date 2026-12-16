@@ -1,5 +1,6 @@
 // Fake OpenAI-compatible server for the e2e test and local smoke runs. Not a model:
-// embeddings are hashed bag-of-words; chat returns a fixed plan and a fixed component.
+// embeddings are hashed bag-of-words; chat returns a fixed plan and a fixed component, whose first
+// draft has a lint error that the repair turn fixes.
 // Usage: node tests/e2e/mock-llm.mjs [port]   then point CHAT_/EMBED_BASE_URL at http://127.0.0.1:<port>/v1
 import http from "node:http";
 
@@ -49,6 +50,9 @@ export default function Profile() {
   )
 }`;
 
+// The first draft breaks the no-raw-color rule, so the repair loop has something to fix.
+const DRAFT = CODE.replace("<CardFooter>", '<CardFooter className="gap-2">\n        <p className="text-red-500">Unsaved</p>');
+
 const usage = { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 };
 
 http
@@ -63,7 +67,9 @@ http
         return res.end(JSON.stringify({ data: b.input.map((t, index) => ({ index, embedding: vec(t) })) }));
       }
       const structured = Boolean(b.response_format);
-      const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + CODE + "\n```";
+      const last = b.messages?.at(-1)?.content ?? "";
+      const code = last.includes("Validation found") ? CODE : DRAFT;
+      const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + code + "\n```";
       if (!b.stream) {
         res.setHeader("content-type", "application/json");
         return res.end(JSON.stringify({ id: "c", object: "chat.completion", created: 0, model: b.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: text } }], usage }));

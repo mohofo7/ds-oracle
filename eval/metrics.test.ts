@@ -14,9 +14,14 @@ it("retrievalMarkdown has one column per provider", () => {
   expect(md).toContain("**0.500** | **1.000**");
 });
 
-it("generationMarkdown summarizes a run", () => {
-  const q = (id: string, recall: number, unknownImports: string[] = []) => ({ id, recall, precision: 1, used: [], missing: [], unknownImports, ok: true, tokens: { input: 100, output: 50 }, ms: 2000, code: "" });
-  const md = generationMarkdown([{ provider: "a:x", date: "", perQuery: [q("q1", 1), q("q2", 0.5, ["axios"])] }]);
-  expect(md).toContain("| `a:x` | 2 | 0.75 | 1.00 | 1 | 0 | 150 | 2.0 |");
-  expect(md).toContain("| q2 | 0.50 |  | axios |");
+it("generationMarkdown summarizes success rates and retries", () => {
+  const q = (id: string, recall: number, attempts: number[], unknownImports: string[] = []) => ({
+    id, recall, precision: 1, used: [], missing: [], unknownImports, ok: true,
+    attempts: attempts.map((n) => ({ problems: Array.from({ length: n }, () => ({ source: "lint", message: "no-raw-color: x" })) })),
+    firstPass: attempts[0] === 0, final: attempts.at(-1) === 0, retries: attempts.length - 1,
+    tokens: { input: 100, output: 50 }, ms: 2000, code: "",
+  });
+  const md = generationMarkdown([{ provider: "a:x", date: "", maxRetries: 3, perQuery: [q("q1", 1, [0]), q("q2", 0.5, [2, 0], ["axios"])] }]);
+  expect(md).toContain("| `a:x` | 2 | 50% | 100% | 0.50 | 0.75 | 1.00 | 1 | 0 | 150 | 2.0 |");
+  expect(md).toContain("| q2 | 0.50 | 2 → 0 |");
 });

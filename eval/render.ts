@@ -49,28 +49,41 @@ function serve(): Promise<http.Server> {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
+/** A headless browser on the real preview frame, kept open across renders. */
+export async function createRenderer() {
   if (!fs.existsSync(path.join(PUBLIC, "preview/build/runtime.js"))) throw new Error("Run pnpm preview:build first.");
   const server = await serve();
   const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
-    // A string, not a function: tsx's keepNames helpers don't exist in the page.
-    await page.evaluate(RENDER_ONCE);
-    const out: RenderResult[] = [];
-    let id = 0;
-    for (const item of items) {
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}/preview/frame.html`);
+  // A string, not a function: tsx's keepNames helpers don't exist in the page.
+  await page.evaluate(RENDER_ONCE);
+  let id = 0;
+  return {
+    async render(code: string): Promise<Omit<RenderResult, "id">> {
       id += 1;
-      const r = (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(item.code)})`)) as Omit<RenderResult, "id">;
+      return (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(code)})`)) as Omit<RenderResult, "id">;
+    },
+    async close() {
+      await browser.close();
+      server.close();
+    },
+  };
+}
+
+export async function renderAll(items: { id: string; code: string }[]): Promise<RenderResult[]> {
+  const renderer = await createRenderer();
+  try {
+    const out: RenderResult[] = [];
+    for (const item of items) {
+      const r = await renderer.render(item.code);
       out.push({ id: item.id, ...r });
       const axe = r.violations?.length ? `  axe: ${r.violations.map((v) => `${v.id}(${v.impact})`).join(", ")}` : "";
       console.log(`${r.ok ? "OK  " : "FAIL"}  ${item.id}${r.ok ? axe : `  ${r.phase}: ${r.message?.split("\n")[0].slice(0, 140)}`}`);
     }
     return out;
   } finally {
-    await browser.close();
-    server.close();
+    await renderer.close();
   }
 }
 

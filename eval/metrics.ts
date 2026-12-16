@@ -32,17 +32,24 @@ export function retrievalMarkdown(runs: RetrievalRun[]): string {
 export interface GenerationRun {
   provider: string;
   date: string;
+  maxRetries: number;
   perQuery: {
     id: string;
-    /** Share of expected components the code imports. */
+    /** Share of expected components the final code imports. */
     recall: number;
     /** Share of imported components that were expected. */
     precision: number;
     used: string[];
     missing: string[];
     unknownImports: string[];
+    /** Generation finished (no API or parse failure). */
     ok: boolean;
     error?: string;
+    /** Problems found at each attempt; the last is the final code's. */
+    attempts: { problems: { source: string; line?: number; message: string }[] }[];
+    firstPass: boolean;
+    final: boolean;
+    retries: number;
     tokens: { input: number; output: number };
     ms: number;
     code: string;
@@ -51,7 +58,11 @@ export interface GenerationRun {
 
 export function generationSummary(run: GenerationRun) {
   const q = run.perQuery;
+  const share = (f: (x: (typeof q)[number]) => boolean) => (q.length ? q.filter(f).length / q.length : 0);
   return {
+    firstPass: share((x) => x.firstPass),
+    final: share((x) => x.final),
+    retries: mean(q.map((x) => x.retries)),
     recall: mean(q.map((x) => x.recall)),
     precision: mean(q.map((x) => x.precision)),
     withUnknownImports: q.filter((x) => x.unknownImports.length).length,
@@ -61,20 +72,26 @@ export function generationSummary(run: GenerationRun) {
   };
 }
 
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
 export function generationMarkdown(runs: GenerationRun[]): string {
   if (!runs.length) return "No runs yet.\n";
   const rows = runs.map((r) => {
     const s = generationSummary(r);
-    return `| \`${r.provider}\` | ${r.perQuery.length} | ${s.recall.toFixed(2)} | ${s.precision.toFixed(2)} | ${s.withUnknownImports} | ${s.failed} | ${Math.round(s.tokens)} | ${(s.ms / 1000).toFixed(1)} |`;
+    return `| \`${r.provider}\` | ${r.perQuery.length} | ${pct(s.firstPass)} | ${pct(s.final)} | ${s.retries.toFixed(2)} | ${s.recall.toFixed(2)} | ${s.precision.toFixed(2)} | ${s.withUnknownImports} | ${s.failed} | ${Math.round(s.tokens)} | ${(s.ms / 1000).toFixed(1)} |`;
   });
   const summary = [
-    "| Chat provider | Queries | Component recall | Precision | Queries with unknown imports | Failed | Tokens / query | s / query |",
-    "|---|---:|---:|---:|---:|---:|---:|---:|",
+    "| Chat provider | Queries | First-pass success | Final success | Avg retries | Component recall | Precision | Unknown imports | Failed | Tokens / query | s / query |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ...rows,
   ].join("\n");
   const detail = runs
-    .map((r) => [`\n### \`${r.provider}\`\n`, "| Query | Recall | Missing | Unknown imports |", "|---|---:|---|---|",
-      ...r.perQuery.map((q) => `| ${q.id} | ${q.ok ? q.recall.toFixed(2) : "error"} | ${q.missing.join(", ")} | ${q.unknownImports.join(", ") || q.error || ""} |`)].join("\n"))
+    .map((r) => [`\n### \`${r.provider}\`\n`, "| Query | Recall | Problems per attempt | Missing | Final problems |", "|---|---:|---|---|---|",
+      ...r.perQuery.map((q) => {
+        const last = q.attempts.at(-1)?.problems ?? [];
+        const final = q.error ?? [...new Set(last.map((p) => `${p.source}: ${p.message.split(":")[0]}`))].join("; ");
+        return `| ${q.id} | ${q.ok ? q.recall.toFixed(2) : "error"} | ${q.attempts.map((a) => a.problems.length).join(" → ")} | ${q.missing.join(", ")} | ${final.replace(/\|/g, "\\|").slice(0, 200)} |`;
+      })].join("\n"))
     .join("\n");
   return `${summary}\n${detail}\n`;
 }
