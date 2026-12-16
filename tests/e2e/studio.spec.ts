@@ -26,10 +26,12 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
   await preview.getByRole("button", { name: "Light" }).click();
   await expect(frame.locator("html")).toHaveClass(/dark/);
 
-  // Click-to-edit: pick the button in the preview, then ask for a change scoped to it.
-  await chat.getByRole("button", { name: "Pick element" }).click();
+  // Hovering labels the component; in pick mode a click mentions it in the chat.
+  await frame.getByRole("button", { name: "Save" }).hover();
+  await expect(frame.getByText(/^Button · line \d+/)).toBeVisible();
+  await chat.getByRole("button", { name: "Pick elements" }).click();
   await frame.getByRole("button", { name: "Save" }).click();
-  await expect(chat).toContainText(/Editing <button> at line \d+ "Save"/);
+  await expect(chat.getByRole("list", { name: "Mentioned components" })).toContainText(/@Button:\d+"Save"/);
   await page.getByLabel("Ask for a change").fill("Rename it to Update");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(frame.getByRole("button", { name: "Update" })).toBeVisible({ timeout: 60_000 });

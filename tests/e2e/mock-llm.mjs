@@ -89,7 +89,7 @@ http
       // A scoped follow-up gets exactly what it asked for; anything else gets the draft until repaired.
       const mantine = (b.messages?.[0]?.content ?? "").includes("Mantine");
       let code = last.includes("Validation found") ? (mantine ? MANTINE_CODE : CODE) : mantine ? MANTINE_DRAFT : DRAFT;
-      if (/Change only the element that starts at line \d+ .*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
+      if (/Change only these elements[\s\S]*@Button:\d+[\s\S]*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
       // Lets a test see which configured model answered.
       if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);
       const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + code + "\n```";

@@ -1,7 +1,7 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
 //   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
 //   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
-//        | { type: "select", line, tag, text }   (click-to-edit: an element the user clicked in select mode)
+//        | { type: "select", line, name, props, text }   (an element the user clicked in select mode, to mention in the chat)
 // `violations` are axe-core accessibility results for the rendered UI.
 (function () {
   "use strict";
@@ -115,38 +115,57 @@
     reactRoot.render(React.createElement(Tooltip.TooltipProvider, null, app, React.createElement(Sonner.Toaster)));
   }
 
-  // Click-to-edit: in select mode, hovering outlines an element with a source line and a click picks it.
+  // Hovering any element with a source line outlines it and labels it (component, line, props).
+  // In select mode a click mentions it in the chat instead of reaching the app.
   var selecting = false;
   var hovered = null;
+  var label = document.createElement("div");
+  label.setAttribute("aria-hidden", "true");
+  label.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;display:none;max-width:320px;" +
+    "padding:2px 6px;border-radius:4px;background:#1d4ed8;color:#fff;font:12px/1.4 ui-monospace,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
   function target(e) {
     return e.target && e.target.closest ? e.target.closest("[data-dso-line]") : null;
+  }
+  function describe(el) {
+    return {
+      line: Number(el.getAttribute("data-dso-line")),
+      name: el.getAttribute("data-dso-name") || el.tagName.toLowerCase(),
+      props: el.getAttribute("data-dso-props") || "",
+      text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 80),
+    };
   }
   function unhover() {
     if (hovered) hovered.style.outline = hovered.__dsoOutline || "";
     hovered = null;
+    label.style.display = "none";
   }
   document.addEventListener("mouseover", function (e) {
-    if (!selecting) return;
     var el = target(e);
     if (el === hovered) return;
     unhover();
     if (!el) return;
     hovered = el;
     el.__dsoOutline = el.style.outline;
-    el.style.outline = "2px solid #2563eb";
+    el.style.outline = selecting ? "2px solid #2563eb" : "1px dashed #2563eb";
+    var d = describe(el);
+    label.textContent = d.name + " · line " + d.line + (d.props ? " · " + d.props : "");
+    var r = el.getBoundingClientRect();
+    label.style.left = Math.max(0, Math.min(r.left, innerWidth - 320)) + "px";
+    label.style.top = (r.top >= 22 ? r.top - 22 : r.bottom + 2) + "px";
+    label.style.display = "block";
+    if (!label.isConnected) document.body.appendChild(label);
   }, true);
+  document.documentElement.addEventListener("mouseleave", unhover);
+  document.addEventListener("scroll", unhover, true);
   document.addEventListener("click", function (e) {
     if (!selecting) return;
     var el = target(e);
     if (!el) return;
     e.preventDefault();
     e.stopPropagation();
-    post({
-      type: "select",
-      line: Number(el.getAttribute("data-dso-line")),
-      tag: el.getAttribute("data-slot") || el.tagName.toLowerCase(),
-      text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 80),
-    });
+    var d = describe(el);
+    d.type = "select";
+    post(d);
   }, true);
 
   window.addEventListener("message", function (e) {
@@ -156,7 +175,7 @@
     if (e.data.type === "hello") post({ type: "ready" });
     if (e.data.type === "select-mode") {
       selecting = Boolean(e.data.on);
-      if (!selecting) unhover();
+      unhover();
     }
     if (e.data.type === "theme") {
       dark = Boolean(e.data.dark);

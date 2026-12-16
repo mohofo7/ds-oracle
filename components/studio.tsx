@@ -62,11 +62,13 @@ async function callGenerate(body: object, accessCode: string, onDelta: (text: st
   throw new Error("The stream ended before the code was done.");
 }
 
-/** Follow-up instruction, scoped to the element picked in the preview when there is one. */
-function followUp(instruction: string, sel: Selection | null): string {
-  if (!sel) return instruction;
-  const what = `<${sel.tag}>${sel.text ? ` "${sel.text.slice(0, 80)}"` : ""}`;
-  return `Change only the element that starts at line ${sel.line} (${what}) and its children: ${instruction}\nLeave the rest of the file as it is.`;
+const mention = (s: Selection) => `@${s.name}:${s.line}`;
+
+/** Follow-up instruction, scoped to the elements mentioned from the preview when there are any. */
+function followUp(instruction: string, sels: Selection[]): string {
+  if (!sels.length) return instruction;
+  const list = sels.map((s) => `- ${mention(s)}: the <${s.name}> element that starts at line ${s.line}${s.text ? ` ("${s.text.slice(0, 80)}")` : ""}`);
+  return `Change only these elements and their children:\n${list.join("\n")}\nInstruction (it may refer to them by their @mention): ${instruction}\nLeave the rest of the file as it is.`;
 }
 
 /** Chat on the left, editable code in the middle, sandboxed preview on the right. */
@@ -89,7 +91,7 @@ export function Studio() {
   const [used, setUsed] = useState<Analysis["used"]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selecting, setSelecting] = useState(false);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [mentions, setMentions] = useState<Selection[]>([]);
   const [copied, setCopied] = useState(false);
   const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const checkId = useRef(0);
@@ -131,11 +133,11 @@ export function Studio() {
     const instruction = input.trim();
     if (instruction.length < 3 || busy) return;
     const first = !plan;
-    const scoped = first ? instruction : followUp(instruction, selection);
-    setTurns((t) => [...t, { role: "user", text: selection && !first ? `${instruction} (on <${selection.tag}> at line ${selection.line})` : instruction }]);
+    const scoped = first ? instruction : followUp(instruction, mentions);
+    setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : instruction }]);
     setInput("");
     setError(null);
-    setSelection(null);
+    setMentions([]);
     setSelecting(false);
     try {
       let p = plan;
@@ -197,7 +199,7 @@ export function Studio() {
     setProblems([]);
     setUsed([]);
     setVersions([]);
-    setSelection(null);
+    setMentions([]);
     setSelecting(false);
     setError(null);
   }
@@ -270,16 +272,18 @@ export function Studio() {
           <label htmlFor="prompt" className="text-sm font-medium">
             {plan ? "Ask for a change" : "Describe the UI"}
           </label>
-          {selection && (
-            <p className="flex items-center gap-2 text-xs">
-              <span className="rounded bg-blue-100 px-2 py-1 text-blue-900 dark:bg-blue-950 dark:text-blue-200">
-                Editing &lt;{selection.tag}&gt; at line {selection.line}
-                {selection.text && ` "${selection.text.slice(0, 40)}"`}
-              </span>
-              <button type="button" className={button} onClick={() => setSelection(null)}>
-                Clear
-              </button>
-            </p>
+          {mentions.length > 0 && (
+            <ul aria-label="Mentioned components" className="flex flex-wrap gap-1 text-xs">
+              {mentions.map((m) => (
+                <li key={m.line + m.name} className="flex items-center gap-1 rounded bg-blue-100 py-0.5 pl-2 pr-0.5 text-blue-900 dark:bg-blue-950 dark:text-blue-200" title={[m.props, m.text && `"${m.text}"`].filter(Boolean).join(" · ")}>
+                  {mention(m)}
+                  {m.text && <span className="max-w-32 truncate opacity-75">&quot;{m.text}&quot;</span>}
+                  <button type="button" aria-label={`Remove ${mention(m)}`} onClick={() => setMentions((all) => all.filter((x) => x !== m))} className={`rounded px-1 hover:bg-blue-200 dark:hover:bg-blue-900 ${focusRing}`}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
           <textarea
             id="prompt"
@@ -295,7 +299,7 @@ export function Studio() {
             </button>
             {plan && (
               <button type="button" aria-pressed={selecting} disabled={!!busy} onClick={() => setSelecting(!selecting)} className={button}>
-                {selecting ? "Click an element…" : "Pick element"}
+                {selecting ? "Done picking" : "Pick elements"}
               </button>
             )}
             {plan && (
@@ -402,10 +406,7 @@ export function Studio() {
         ref={preview}
         library={library}
         selecting={selecting}
-        onSelect={(s) => {
-          setSelection(s);
-          setSelecting(false);
-        }}
+        onSelect={(s) => setMentions((all) => (all.some((x) => x.line === s.line && x.name === s.name) ? all : [...all, s]))}
       />
     </div>
   );

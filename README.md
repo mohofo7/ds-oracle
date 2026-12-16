@@ -206,9 +206,11 @@ result is checked again, up to 3 repairs. The chat shows the problem count per a
 
 - Chat on the left, the generated code in the middle (editable: changes re-check and re-render after a short
   pause), the preview on the right.
-- **Click-to-edit**: "Pick element", then click something in the preview. The preview's copy of the code
-  carries the source line of each JSX element, so the next instruction goes to the model scoped to that
-  line ("Change only the element that starts at line 23…").
+- **Hover and mention**: hovering the preview outlines a component and labels it with its name, source
+  line and literal props (`Button · line 23 · variant=outline`). "Pick elements", then click one or more
+  to add them as chips (`@Button:23`) above the chat box; the next instruction goes to the model scoped
+  to those elements and can refer to them by mention. The preview's copy of the code carries this data on
+  each JSX element; the code you see is unchanged.
 - **Components used**, with links to their docs and the planner's reason for each.
 - **History**: a version per turn, "Save version" for manual edits, and restore.
 - **Export**: copy the code or download `Generated.tsx`.
@@ -293,7 +295,7 @@ Results so far:
 ## Known limits
 
 - `esbuild.wasm` is about 14 MB and each type bundle 6 to 7 MB (each loaded once, then cached).
-- Click-to-edit only finds elements whose component passes unknown props through to the DOM (most of both
+- Hover and mention only find elements whose component passes unknown props through to the DOM (most of both
   libraries do). The scope is an instruction to the model, not enforced; check the diff in History.
 - Some axe findings come from the library's defaults (see the results above), so the repair loop can spend its
   retries on them.
