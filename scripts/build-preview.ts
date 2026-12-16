@@ -87,7 +87,7 @@ async function main() {
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, "data/components.json"), "utf8")) as Catalog;
   fs.writeFileSync(
     path.join(OUT, "types.json"),
-    JSON.stringify({ bundle: buildTypeBundle(ROOT), catalog: { components: catalog.components.map(({ name, importPath, exports }) => ({ name, importPath, exports })) } }),
+    JSON.stringify({ bundle: buildTypeBundle(ROOT), catalog: { components: catalog.components.map(({ name, title, importPath, exports, docsUrl }) => ({ name, title, importPath, exports, docsUrl })) } }),
   );
   await build({
     entryPoints: [path.join(ROOT, "lib/validate/worker.ts")],

@@ -25,3 +25,7 @@ export function formatProblems(problems: Problem[], max = 30): string {
   if (problems.length > max) lines.push(`- …and ${problems.length - max} more`);
   return lines.join("\n");
 }
+
+/** Feedback for the repair loop (server eval and the browser use the same words). */
+export const repairFeedback = (problems: string) =>
+  `Validation found these problems in your code:\n${problems}\n\nFix every one. Keep everything else the same.`;

@@ -85,7 +85,7 @@ export async function* revise(
   plan: Plan,
   code: string,
   feedback: string,
-  deps: Pick<GenerateDeps, "chat" | "catalog" | "tokens">,
+  deps: GenerateDeps,
 ): AsyncGenerator<ReviseEvent> {
   const { plan: clean } = cleanPlan(plan, deps.catalog);
   const docs = contextFor(clean, deps.catalog);
@@ -110,6 +110,4 @@ export async function* revise(
   yield { type: "done", code: extractCode(reply), usage, ms: { plan: 0, generate: performance.now() - t0 } };
 }
 
-/** Feedback for the repair loop. */
-export const repairFeedback = (problems: string) =>
-  `Validation found these problems in your code:\n${problems}\n\nFix every one. Keep everything else the same.`;
+export { repairFeedback } from "../validate/problems";

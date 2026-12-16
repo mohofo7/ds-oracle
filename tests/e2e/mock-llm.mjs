@@ -68,7 +68,11 @@ http
       }
       const structured = Boolean(b.response_format);
       const last = b.messages?.at(-1)?.content ?? "";
-      const code = last.includes("Validation found") ? CODE : DRAFT;
+      // A scoped follow-up gets exactly what it asked for; anything else gets the draft until repaired.
+      let code = last.includes("Validation found") ? CODE : DRAFT;
+      if (/Change only the element that starts at line \d+ .*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
+      // Lets a test see which configured model answered.
+      if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);
       const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + code + "\n```";
       if (!b.stream) {
         res.setHeader("content-type", "application/json");

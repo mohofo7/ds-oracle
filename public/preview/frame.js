@@ -1,6 +1,7 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
-//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }
+//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
 //   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
+//        | { type: "select", line, tag, text }   (click-to-edit: an element the user clicked in select mode)
 // `violations` are axe-core accessibility results for the rendered UI.
 (function () {
   "use strict";
@@ -107,11 +108,49 @@
     );
   }
 
+  // Click-to-edit: in select mode, hovering outlines an element with a source line and a click picks it.
+  var selecting = false;
+  var hovered = null;
+  function target(e) {
+    return e.target && e.target.closest ? e.target.closest("[data-dso-line]") : null;
+  }
+  function unhover() {
+    if (hovered) hovered.style.outline = hovered.__dsoOutline || "";
+    hovered = null;
+  }
+  document.addEventListener("mouseover", function (e) {
+    if (!selecting) return;
+    var el = target(e);
+    if (el === hovered) return;
+    unhover();
+    if (!el) return;
+    hovered = el;
+    el.__dsoOutline = el.style.outline;
+    el.style.outline = "2px solid #2563eb";
+  }, true);
+  document.addEventListener("click", function (e) {
+    if (!selecting) return;
+    var el = target(e);
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    post({
+      type: "select",
+      line: Number(el.getAttribute("data-dso-line")),
+      tag: el.getAttribute("data-slot") || el.tagName.toLowerCase(),
+      text: (el.innerText || el.getAttribute("aria-label") || "").trim().slice(0, 80),
+    });
+  }, true);
+
   window.addEventListener("message", function (e) {
     if (e.source !== parent || !e.data || typeof e.data !== "object") return;
     if (e.data.type === "render" && typeof e.data.code === "string") render(e.data.id, e.data.code);
     // The parent may attach its listener after our first "ready" (hydration race), so it can ask again.
     if (e.data.type === "hello") post({ type: "ready" });
+    if (e.data.type === "select-mode") {
+      selecting = Boolean(e.data.on);
+      if (!selecting) unhover();
+    }
     if (e.data.type === "theme") document.documentElement.classList.toggle("dark", Boolean(e.data.dark));
   });
   // Errors from event handlers and async code after the first render.
