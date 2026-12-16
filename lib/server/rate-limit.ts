@@ -33,7 +33,7 @@ export function createLimiter(opts: { perWindow: number; windowMs: number; perDa
 const num = (v: string | undefined, d: number) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 
 let shared: Limiter | undefined;
-/** The /api/generate limiter. Each model call counts, so a turn with repairs uses several. */
+/** The /api/generate limiter. Each request counts, so a turn with repairs uses up to 4. */
 export const generateLimiter = () =>
   (shared ??= createLimiter({
     perWindow: num(process.env.RATE_LIMIT_PER_10_MIN, 40),

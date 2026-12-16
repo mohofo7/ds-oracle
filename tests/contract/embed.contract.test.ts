@@ -8,6 +8,7 @@ import { fakeVector, newScript, openAIEmbedHandlers, voyageHandlers, type Script
 
 // The local adapter makes no HTTP calls at inference time; stub the transformers pipeline instead.
 vi.mock("@huggingface/transformers", () => ({
+  env: {},
   pipeline: async () => async (texts: string[]) => ({ tolist: () => texts.map((t) => fakeVector(t, 8)) }),
 }));
 

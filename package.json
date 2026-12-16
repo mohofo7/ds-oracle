@@ -19,7 +19,8 @@
     "prebuild": "pnpm preview:build",
     "predev": "pnpm preview:build",
     "eval:render": "tsx eval/render.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:record": "playwright test --config playwright.demo.config.ts && bash scripts/demo-gif.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",

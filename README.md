@@ -1,13 +1,22 @@
 # Design System Oracle
 
 Describe UI in plain language ("settings page with a profile form and a danger zone"). The app
-retrieves the relevant components from a component library, generates TSX that uses only those
-components, validates it, and renders it live in a sandbox. Model providers are pluggable:
-Claude (Anthropic API) or any OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM).
+retrieves the relevant components from a component library (shadcn/ui or Mantine), generates TSX that
+uses only those components, checks it (types, lint rules, rendering, accessibility), repairs what fails,
+and renders it live in a sandbox. Model providers are pluggable: Claude (Anthropic API) or any
+OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM).
 
-**Status:** Phases 0–5 are done: provider layer, ingestion and retrieval, generation, the sandboxed
-live preview, validation with a repair loop, and the studio UI (chat, editable code, click-to-edit,
-history, export). Shipping (Phase 6) comes next.
+![Studio walkthrough: generate, repair, click-to-edit, dark mode, mobile view, restore](docs/demo.gif)
+
+<sub>Recorded with `pnpm demo:record` against the fake model server in `tests/e2e/mock-llm.mjs`, so the
+generated UI is a fixed example; the flow and the checks are real.</sub>
+
+## Contents
+
+- [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Live preview](#live-preview)
+- [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Deploy](#deploy) · [Eval](#eval)
+- [Known limits](#known-limits) · [What's next](#whats-next)
 
 ## Quick start
 
@@ -15,17 +24,52 @@ history, export). Shipping (Phase 6) comes next.
 pnpm install
 cp .env.example .env      # fill in CHAT_* (and EMBED_* if not using the local default)
 pnpm providers:check      # one real call per configured provider: OK/FAIL + latency
-pnpm vendor               # clone shadcn/ui at the pinned commit into vendor/
-pnpm ingest               # data/components.json, data/tokens.json, data/index.json
-pnpm eval:retrieval       # recall@5 per query and overall
-pnpm dev                  # http://localhost:3000 (generate + preview), /search
+pnpm vendor               # clone shadcn/ui and Mantine's docs at pinned commits into vendor/
+pnpm ingest               # data/<library>/components.json, tokens.json, index.json
+pnpm dev                  # http://localhost:3000 (studio), /search
+pnpm eval:retrieval       # recall@5 per query (--library mantine for Mantine)
 pnpm eval:generation      # plan, generate, validate and repair on the 20 eval queries
 pnpm eval:render          # render that output in the preview frame
 ```
 
 `pnpm test` runs the unit and contract tests, `pnpm test:e2e` the Playwright end-to-end tests (with a fake
 model server), `pnpm lint` and `pnpm typecheck` the static checks. `pnpm dev` and `pnpm build` run
-`pnpm preview:build` first.
+`pnpm preview:build` first. `pnpm demo:record` re-records `docs/demo.gif`.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph build["Build time"]
+    V["pnpm vendor<br/>shadcn/ui + Mantine docs<br/>(pinned commits)"] --> I["pnpm ingest<br/>catalog, tokens,<br/>embeddings"]
+    I --> D[("data/#lt;library#gt;/<br/>components.json<br/>tokens.json<br/>index.json")]
+    V --> P["pnpm preview:build<br/>module registry, theme,<br/>type bundle, worker"]
+  end
+
+  subgraph server["Next.js server (keys live here only)"]
+    G["POST /api/generate<br/>rate-limited"] --> PL["Planner<br/>structured output"]
+    PL --> GE["Generator<br/>streams TSX"]
+    R["Hybrid retrieval<br/>cosine + name boost"] --> PL
+    D --> R
+    D --> PL
+    CP["ChatProvider<br/>anthropic | openai-compat"] --- PL
+    CP --- GE
+    EP["EmbeddingProvider<br/>local | openai-compat | voyage"] --- R
+  end
+
+  subgraph browser["Browser"]
+    S["Studio<br/>chat, code, history"] -->|prompt| G
+    GE -->|NDJSON stream| S
+    S --> W["Analysis worker<br/>type check + lint"]
+    S --> F["Sandboxed iframe<br/>esbuild-wasm, render,<br/>axe-core, CSP"]
+    W -->|problems| S
+    F -->|errors, a11y| S
+    S -->|"repair (up to 3)"| G
+  end
+
+  P --> W
+  P --> F
+```
 
 ## Providers
 
@@ -48,6 +92,25 @@ change only. Keys stay in server-side env vars; they are never sent to the brows
 | `openai-compat` | `POST {EMBED_BASE_URL}/embeddings`: OpenAI, Ollama (`http://localhost:11434/v1`, e.g. `nomic-embed-text`), LM Studio, vLLM. |
 | `voyage` | Voyage AI, the embeddings provider Anthropic recommends. Needs `EMBED_API_KEY`. Sends `input_type` document/query. |
 
+### Setup per provider
+
+Put these in `.env`. Model ids change; take current ones from each provider's model list.
+
+| Setup | Variables |
+|---|---|
+| Claude | `CHAT_PROVIDER=anthropic` `CHAT_MODEL=<model id>` `CHAT_API_KEY=sk-ant-…` |
+| OpenAI | `CHAT_PROVIDER=openai-compat` `CHAT_BASE_URL=https://api.openai.com/v1` `CHAT_MODEL=<model id>` `CHAT_API_KEY=sk-…` |
+| OpenRouter | `CHAT_PROVIDER=openai-compat` `CHAT_BASE_URL=https://openrouter.ai/api/v1` `CHAT_MODEL=<vendor/model>` `CHAT_API_KEY=…` |
+| Groq | `CHAT_PROVIDER=openai-compat` `CHAT_BASE_URL=https://api.groq.com/openai/v1` `CHAT_MODEL=<model id>` `CHAT_API_KEY=…` |
+| Ollama (local, free) | `ollama pull llama3.1`, then `CHAT_PROVIDER=openai-compat` `CHAT_BASE_URL=http://localhost:11434/v1` `CHAT_MODEL=llama3.1` |
+| LM Studio (local) | Start its server, then `CHAT_PROVIDER=openai-compat` `CHAT_BASE_URL=http://localhost:1234/v1` `CHAT_MODEL=<loaded model>` |
+| Embeddings, local | Nothing to set (default). |
+| Embeddings, Voyage | `EMBED_PROVIDER=voyage` `EMBED_MODEL=voyage-3.5` `EMBED_API_KEY=…` |
+| Embeddings, Ollama | `ollama pull nomic-embed-text`, then `EMBED_PROVIDER=openai-compat` `EMBED_BASE_URL=http://localhost:11434/v1` `EMBED_MODEL=nomic-embed-text` |
+
+After changing `EMBED_*`, run `pnpm ingest` again: the index records which provider built it and refuses to
+load with another. `pnpm providers:check` makes one real call per configured provider.
+
 To offer more than one chat model in the app, add `CHAT_2_*` to `CHAT_5_*` (same fields as `CHAT_*`), for
 example a local Ollama model next to Claude. `GET /api/providers` lists their ids (never keys or URLs) and the
 studio shows a model switcher.
@@ -56,16 +119,33 @@ studio shows a model switcher.
 with the validation error. Contract tests (`tests/contract/`) run one suite against every adapter with
 HTTP mocked by msw.
 
+## Libraries
+
+Both libraries go through the same path: vendor at a pinned commit, ingest into `data/<library>/`, build a
+preview runtime and a type bundle, and generate with library-specific style rules. `lib/libraries.ts` lists
+them; the studio and `/search` have a library switcher.
+
+| | shadcn/ui | Mantine |
+|---|---|---|
+| Source | new-york-v4 registry, Radix docs, examples | `@mantine/core` 9.9.1, its docs data and demos |
+| Components | 61 | 125 |
+| Props from | react-docgen-typescript (TS compiler fallback) | `@mantine/core` declarations, own props only |
+| Examples | docs usage + example files (up to 3) | demos that typecheck on their own (up to 3) |
+| Imports | `@/components/ui/<name>`, `react`, `lucide-react`, `sonner` | `@mantine/core`, `@mantine/hooks`, `react`, `lucide-react` |
+| Styling rules | Tailwind with design-token classes | Mantine style props and theme colors by name |
+| Preview | Tailwind browser compiler + theme | Mantine stylesheet + `MantineProvider` |
+
 ## Ingestion and retrieval
 
-- `scripts/vendor.sh` sparse-clones shadcn/ui (new-york-v4 registry, examples, Radix docs, theme CSS)
-  at a pinned commit into `vendor/shadcn` (gitignored).
-- `pnpm ingest` writes one record per component to `data/components.json`: name, description,
-  exports and sub-components, the Radix primitive it wraps, props per exported component
-  (react-docgen-typescript, falling back to the TS compiler API) and up to 3 examples. Design tokens
-  (CSS variables, light and dark) go to `data/tokens.json`. Each component is embedded from
-  name + description + prop names + example summary into `data/index.json`, together with the
-  provider `id` and `dimensions`. `pnpm ingest --no-embed` skips the embedding step.
+- `scripts/vendor.sh` sparse-clones shadcn/ui (new-york-v4 registry, examples, Radix docs, theme CSS) and
+  `scripts/vendor-mantine.sh` Mantine's docs data and core demos, each at a pinned commit, into `vendor/`
+  (gitignored).
+- `pnpm ingest` writes one record per component to `data/<library>/components.json`: name, description,
+  search keywords (Mantine), exports and sub-components, props per exported component and up to 3 examples.
+  Design tokens go to `tokens.json` (shadcn/ui: CSS variables, light and dark; Mantine: theme colors). Each
+  component is embedded from name + description + keywords + prop names + example summary into
+  `index.json`, together with the provider `id` and `dimensions`. `--library shadcn|mantine` ingests one;
+  `--no-embed` skips the embedding step.
 - If the index was built with another provider or dimension count, loading fails with
   "run pnpm ingest".
 - `lib/retrieve.ts` is hybrid search: cosine similarity plus a boost (+0.3) for components named in the
@@ -82,38 +162,39 @@ HTTP mocked by msw.
    components from the catalog and a reason. It sees the whole catalog (name + description) and, when an
    index exists, the top semantic search hits. Names not in the catalog are dropped and reported.
 2. **Generator** (streamed): gets the full API (exports, props, examples) of only the planned components
-   and the design-token classes, and writes one TSX file that default-exports a component, imports only
-   those components (plus `react`, `lucide-react`, `sonner`), and uses tokens instead of raw colors.
+   and the library's style rules, and writes one TSX file that default-exports a component, imports only
+   those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider? }` streams NDJSON: `plan`, `context`, `code` deltas, then `done`
-(code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and asks the
-generator to update its previous code: the feedback is either a validation report (repair) or the user's
-follow-up instruction.
+`POST /api/generate { prompt, provider?, library? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
+asks the generator to update its previous code: the feedback is either a validation report (repair) or the
+user's follow-up instruction.
 
 ## Live preview
 
 Generated code is untrusted, so it only runs inside `<iframe sandbox="allow-scripts">`: an opaque origin
-that can't touch the app's DOM, cookies or storage (set `NEXT_PUBLIC_PREVIEW_URL` to serve the frame from a
-separate domain as well). `pnpm preview:build` prebuilds a module registry with React, `lucide-react`,
-`sonner` and every vendored component, plus the library's Tailwind theme. In the frame, esbuild-wasm compiles
-the TSX, the Tailwind browser compiler generates the classes it uses, and an error boundary catches
-render errors. Code goes in and results (rendered, compile error, runtime error) come back via
-`postMessage`. The page has mobile/tablet/desktop viewports and a light/dark switch.
+that can't touch the app's DOM, cookies or storage (set `NEXT_PUBLIC_PREVIEW_URL`, ending in `/`, to serve the
+frames from a separate domain as well). `pnpm preview:build` prebuilds a module registry per library (React,
+`lucide-react` and the library's components) plus its styles. In the frame, esbuild-wasm compiles the TSX,
+an error boundary catches render errors, and the library's providers are mounted (shadcn/ui: Tailwind browser
+compiler, `TooltipProvider`, `Toaster`; Mantine: its stylesheet and `MantineProvider`). Code goes in and
+results (rendered, compile error, runtime error) come back via `postMessage`. The page has
+mobile/tablet/desktop viewports and a light/dark switch.
 
 ## Validation and repair
 
 Every result is checked in the browser before the user sees it as done:
 
 - **Type check** (`lib/validate/typecheck.ts`): the TypeScript compiler runs in a Web Worker against the
-  library's own `.d.ts` (emitted from the vendored components) plus React's and lucide-react's types.
-  `pnpm preview:build` packs them into `public/preview/build/types.json` (about 7 MB, 1 MB gzipped, loaded on
-  the first check).
+  library's own declarations (emitted from the vendored shadcn/ui components, or `@mantine/core`'s) plus
+  React's and lucide-react's types. `pnpm preview:build` packs them into
+  `public/preview/build/<library>/types.json` (6 to 7 MB, about 1 MB gzipped, loaded on the first check).
 - **Lint** (`lib/validate/lint.ts`): no raw colors (hex, `rgb()`, Tailwind palette classes like
-  `text-red-500`; use tokens), no bare HTML where the library has a component (`<button>`, `<input
-  type="checkbox">`, `<table>`, …), only allowed imports, and a default export.
+  `text-red-500`), no bare HTML where the library has a component (`<button>`, `<input type="checkbox">`,
+  `<table>`, …), only allowed imports, and a default export.
 - **Render and accessibility**: the preview frame reports compile and runtime errors and runs axe-core on the
   rendered result. Serious and critical violations count as problems.
-- **Network lockdown**: the frame is served with a CSP (`lib/preview-csp.ts`) that allows only its own
+- **Network lockdown**: the frames are served with a CSP (`lib/preview-csp.ts`) that allows only their own
   scripts and styles, so generated code can't make requests.
 
 If anything fails, the problems go back to the generator ("Validation found these problems…") and the
@@ -129,47 +210,84 @@ result is checked again, up to 3 repairs. The chat shows the problem count per a
 - **Components used**, with links to their docs and the planner's reason for each.
 - **History**: a version per turn, "Save version" for manual edits, and restore.
 - **Export**: copy the code or download `Generated.tsx`.
+- **Library and model switchers.**
+
+## Deploy
+
+The app deploys to Vercel as is. `vercel.json` vendors both libraries and runs `pnpm ingest` before
+`pnpm build`, so the search index ships with the app; the serverless functions carry only the linux-x64 ONNX
+runtime for query embeddings (under 100 MB), and the embedding model downloads to `/tmp` on a cold start.
+
+1. In Vercel, **Add New → Project** and import this repository (framework preset: Next.js; the build and
+   install commands come from `vercel.json`).
+2. Add environment variables (Settings → Environment Variables):
+   - `CHAT_PROVIDER=anthropic`, `CHAT_MODEL=<model id>`, and `CHAT_API_KEY` as a **Sensitive** variable.
+   - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`). A turn
+     makes up to 4: the first draft and up to 3 repairs.
+3. **Cap the key**: create a separate API key for the deployment in a workspace of its own in the Claude
+   Console, and set a monthly spend limit on that workspace. The rate limit is in memory per server
+   instance, so the spend limit is the hard cap.
+4. Deploy. Preview deployments get Vercel's deployment protection by default; turn it off for production
+   only if the demo should be public.
 
 ## Eval
 
-`eval/queries.json` holds 20 realistic UI requests with the components each should use.
-`pnpm eval:retrieval` prints recall@5 per query and overall for the configured embedding provider,
-saves `eval/results/retrieval-<provider>.json`, and rebuilds `eval/results/retrieval.md` with one
-column per provider run so far. To compare providers, change `EMBED_*`, then `pnpm ingest` and
-`pnpm eval:retrieval` again.
+`eval/queries.json` holds 20 realistic UI requests with the components each should use, per library.
+Mantine's expected lists were written by hand; Mantine core has no chart or calendar, so those queries
+expect the nearest core components.
 
-`pnpm eval:generation` runs the planner and generator for each query with the configured chat provider, then
-the same checks as the app (lint, type check, render and axe in headless Chromium) and up to 3 repairs
-(`--retries N`, `--limit N`). It records first-pass and final success, average repairs, component recall and
-precision against the expected components, imports that don't exist, tokens and latency
-(`eval/results/generation.md`, one row per provider; run it once per `CHAT_*` setting to compare two models). `pnpm eval:render` renders that code in the
-real preview frame in headless Chromium and counts what renders (`eval/results/render.md`).
+`pnpm eval:retrieval [--library mantine]` prints recall@5 per query and overall for the configured embedding
+provider, saves `eval/results/retrieval-<library>-<provider>.json`, and rebuilds
+`eval/results/retrieval-<library>.md` with one column per provider run so far. To compare providers, change
+`EMBED_*`, then `pnpm ingest` and `pnpm eval:retrieval` again.
+
+`pnpm eval:generation [--library mantine]` runs the planner and generator for each query with the configured
+chat provider, then the same checks as the app (lint, type check, render and axe in headless Chromium) and up
+to 3 repairs (`--retries N`, `--limit N`). It records first-pass and final success, average repairs, component
+recall and precision against the expected components, imports that don't exist, tokens and latency
+(`eval/results/generation-<library>.md`, one row per provider; run it once per `CHAT_*` setting to compare two
+models, for example Claude and a local Ollama model). `pnpm eval:render` renders that code in the real preview
+frame in headless Chromium and counts what renders (`eval/results/render.md`).
 
 Results so far:
 
-- **Preview runtime:** all 166 library examples that use only allowed imports render
-  (`pnpm eval:render --examples`, `eval/results/render-examples.md`).
-- **Accessibility of the library itself:** axe finds issues in some of those examples too, mostly
-  `color-contrast` (13) and `button-name` (13, icon-only buttons without a label in the examples).
-- **Retrieval, generation and the repair loop with real models:** not recorded yet. The cloud environment
-  these phases were built in could not reach huggingface.co and had no model keys. Run the evals locally with
-  your `.env`. With the fake model server the pipeline works end to end (draft with a lint problem, one
-  repair, clean).
+- **Preview runtime:** all 166 shadcn/ui examples that use only allowed imports render, and all 244 Mantine
+  demos that ingest keeps (`pnpm eval:render --examples`, `eval/results/render-examples.md`).
+- **Accessibility of the libraries themselves:** axe finds serious or critical issues in the libraries' own
+  examples. shadcn/ui: mostly `color-contrast` (13) and `button-name` (13, icon-only buttons without a label).
+  Mantine: 106 of 244 demos, mostly `color-contrast` (80: the default filled shade 6 and `c="dimmed"` text
+  miss WCAG AA on white), then `aria-input-field-name` (15) and `button-name` (9). The Mantine prompt tells the
+  model to use shade 8 and `gray.7` for that reason.
+- **Retrieval, generation and the repair loop with real models: not measured yet**, so there is no provider
+  comparison table. The cloud environment this was built in could not reach huggingface.co and had no model
+  keys. Run the evals locally with your `.env`. With the fake model server the pipeline works end to end for
+  both libraries (a draft with a lint problem, one repair, clean).
 
 ## Known limits
 
-- `esbuild.wasm` is about 14 MB and the type bundle about 7 MB (each loaded once, then cached).
-- Click-to-edit only finds elements whose component passes unknown props through to the DOM (most of the
-  library does). The scope is an instruction to the model, not enforced; check the diff in History.
-- Some axe findings come from the library's defaults (for example muted text contrast), so the repair loop
-  can spend its retries on problems the model can't fix within the rules.
+- `esbuild.wasm` is about 14 MB and each type bundle 6 to 7 MB (each loaded once, then cached).
+- Click-to-edit only finds elements whose component passes unknown props through to the DOM (most of both
+  libraries do). The scope is an instruction to the model, not enforced; check the diff in History.
+- Some axe findings come from the library's defaults (see the results above), so the repair loop can spend its
+  retries on them.
+- The rate limit is in memory per server instance (see [Deploy](#deploy)).
 - History lives in the page only; a reload starts fresh (no database, by design).
-
 - The `form` component has no Radix docs page upstream, so its record has no description.
-- `openai-compat` embeddings ignore document/query `kind`; models that want prefixes (nomic, bge) lose a little recall.
-- The library's own dependencies (radix-ui, cmdk, recharts, …) are installed at the versions shadcn's
-  app uses at the pinned commit.
+- `openai-compat` embeddings ignore document/query `kind`; models that want prefixes (nomic, bge) lose a little
+  recall.
+- Mantine's components outside `@mantine/core` (charts, dates, notifications, spotlight) are not ingested.
+- The library's own dependencies (radix-ui, cmdk, recharts, …) are installed at the versions shadcn's app uses
+  at the pinned commit.
+
+## What's next
+
+- Run the retrieval and generation evals with Claude and a local Ollama model and publish the comparison.
+- Compare embedding providers (local, Voyage, Ollama) on recall@5 for both libraries.
+- A strict, shared rate limit (Vercel Firewall rule or a small KV store) for a public demo.
+- More Mantine packages (`@mantine/dates`, `@mantine/charts`) through the same ingestion path.
+- Enforce click-to-edit scope by diffing the model's reply against the selected element's line range.
 
 ## License
 
-shadcn/ui is MIT licensed; its license is copied to `vendor/shadcn/LICENSE.md` by `pnpm vendor`.
+shadcn/ui and Mantine are MIT licensed; their licenses are copied to `vendor/shadcn/LICENSE.md` and
+`vendor/mantine/LICENSE` by `pnpm vendor`.

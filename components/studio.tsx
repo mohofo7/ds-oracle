@@ -155,7 +155,7 @@ export function Studio() {
         setCode(c);
       }
       const left = attempts.at(-1)!;
-      const summary = first && p ? `${p.summary} ` : "";
+      const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
       setTurns((t) => [
         ...t,
         { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}`, attempts },
