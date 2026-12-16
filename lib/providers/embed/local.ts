@@ -8,9 +8,11 @@ const KNOWN_DIMS: Record<string, number> = { "Xenova/all-MiniLM-L6-v2": 384, "Xe
 export function createLocalEmbedding(opts: { model: string }): EmbeddingProvider {
   let extractor: Promise<Extractor> | undefined;
   const load = () =>
-    (extractor ??= import("@huggingface/transformers").then(
-      ({ pipeline }) => pipeline("feature-extraction", opts.model, { dtype: "fp32" }) as unknown as Promise<Extractor>,
-    ));
+    (extractor ??= import("@huggingface/transformers").then(({ env, pipeline }) => {
+      // Serverless file systems are read-only except /tmp; the model downloads there on a cold start.
+      if (process.env.VERCEL) env.cacheDir = "/tmp/transformers-cache";
+      return pipeline("feature-extraction", opts.model, { dtype: "fp32" }) as unknown as Promise<Extractor>;
+    }));
 
   const provider: EmbeddingProvider = {
     id: `local:${opts.model}`,

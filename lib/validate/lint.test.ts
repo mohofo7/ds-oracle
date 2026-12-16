@@ -37,3 +37,22 @@ it("flags bare HTML that has a library component, by input type", () => {
 it("flags unknown imports and a missing default export", () => {
   expect(rules(`import { Modal } from "@/components/ui/modal"\nexport const A = 1`)).toEqual(["- allowed-imports", "- default-export"]);
 });
+
+it("uses Mantine's components and import path for a Mantine catalog", () => {
+  const mantine: LintCatalog = {
+    id: "mantine",
+    components: [
+      { name: "button", importPath: "@mantine/core", exports: ["Button"] },
+      { name: "text-input", importPath: "@mantine/core", exports: ["TextInput"] },
+    ],
+  };
+  const problems = lint(`import { Button, Box } from "@mantine/core"
+import { useDisclosure } from "@mantine/hooks"
+export default function A() { return <div><button /><input type="email" /><Button color="#f00">x</Button></div> }`, mantine);
+  const text = problems.map((p) => p.message).join("\n");
+  expect(text).toContain('use <Button> from "@mantine/core" instead of <button>');
+  expect(text).toContain('use <TextInput> from "@mantine/core" instead of <input>');
+  expect(text).toContain("Use a theme color by name");
+  expect(text).toContain('"Box from @mantine/core" doesn\'t exist');
+  expect(text).not.toContain("@mantine/hooks\" doesn't exist");
+});

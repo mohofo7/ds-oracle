@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
 import type { Plan } from "@/lib/generate/prompts";
+import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { formatProblems, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
 
@@ -70,6 +71,7 @@ export function Studio() {
   const preview = useRef<PreviewHandle>(null);
   const [providers, setProviders] = useState<string[]>([]);
   const [provider, setProvider] = useState("");
+  const [library, setLibrary] = useState<LibraryId>("shadcn");
   const [input, setInput] = useState("Settings page with a profile form and a danger zone");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function Studio() {
     const id = ++checkId.current;
     let a: Analysis;
     try {
-      a = await analyze(c);
+      a = await analyze(c, library);
     } catch {
       a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
@@ -131,14 +133,14 @@ export function Studio() {
       let c: string;
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
-        const r = await callGenerate({ prompt: instruction, provider: provider || undefined }, setCode);
+        const r = await callGenerate({ prompt: instruction, provider: provider || undefined, library }, setCode);
         p = r.plan ?? null;
         req = instruction;
         c = r.code;
         setPlan(p);
         setRequest(req);
       } else {
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, revise: { plan: p, code, feedback: scoped } }, setCode)).code;
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code, feedback: scoped } }, setCode)).code;
       }
       setCode(c);
       // Validate, and feed problems back to the model until clean or out of retries.
@@ -149,11 +151,11 @@ export function Studio() {
         attempts.push(found.length);
         if (!found.length || i >= MAX_RETRIES) break;
         setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, setCode)).code;
+        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, setCode)).code;
         setCode(c);
       }
       const left = attempts.at(-1)!;
-      const summary = first && p ? `${p.summary} ` : "";
+      const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
       setTurns((t) => [
         ...t,
         { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}`, attempts },
@@ -260,8 +262,18 @@ export function Studio() {
                 New
               </button>
             )}
+            <label className="ml-auto flex items-center gap-1 text-xs" title={plan ? "Start a new UI (New) to switch library" : undefined}>
+              Library
+              <select value={library} onChange={(e) => setLibrary(e.target.value as LibraryId)} disabled={!!busy || !!plan} className={`rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-700 ${focusRing}`}>
+                {LIBRARY_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {LIBRARIES[id].title}
+                  </option>
+                ))}
+              </select>
+            </label>
             {providers.length > 1 && (
-              <label className="ml-auto flex items-center gap-1 text-xs">
+              <label className="flex items-center gap-1 text-xs">
                 Model
                 <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={`rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-700 ${focusRing}`}>
                   {providers.map((id, i) => (
@@ -345,7 +357,9 @@ export function Studio() {
       </section>
 
       <Preview
+        key={library}
         ref={preview}
+        library={library}
         selecting={selecting}
         onSelect={(s) => {
           setSelection(s);

@@ -47,6 +47,8 @@
   })();
 
   var reactRoot = null;
+  var dark = false;
+  var last = null; // { id, Component }: re-rendered when the theme changes (Mantine reads it from a prop).
 
   // Rules about whole pages, not components rendered into a frame.
   var AXE_OFF = { region: { enabled: false }, "page-has-heading-one": { enabled: false }, "landmark-one-main": { enabled: false } };
@@ -93,19 +95,24 @@
     }
     var Component = mod.exports.default;
     if (typeof Component !== "function") return fail(id, "runtime", new Error("The code has no default-exported component."));
+    last = { id: id, Component: Component };
+    mount();
+  }
+
+  function mount() {
+    if (!last) return;
     if (!reactRoot) reactRoot = ReactDOMClient.createRoot(document.getElementById("root"));
     // A new key remounts the boundary so a previous error doesn't stick.
-    // The app-level providers the library expects (the upstream app mounts these once).
+    var app = React.createElement(Boundary, { id: last.id, key: last.id }, React.createElement(last.Component));
+    // The app-level providers each library expects (its docs app mounts these once).
+    var Mantine = modules["@mantine/core"];
+    if (Mantine) {
+      reactRoot.render(React.createElement(Mantine.MantineProvider, { forceColorScheme: dark ? "dark" : "light" }, app));
+      return;
+    }
     var Tooltip = modules["@/components/ui/tooltip"];
     var Sonner = modules["@/components/ui/sonner"];
-    reactRoot.render(
-      React.createElement(
-        Tooltip.TooltipProvider,
-        null,
-        React.createElement(Boundary, { id: id, key: id }, React.createElement(Component)),
-        React.createElement(Sonner.Toaster),
-      ),
-    );
+    reactRoot.render(React.createElement(Tooltip.TooltipProvider, null, app, React.createElement(Sonner.Toaster)));
   }
 
   // Click-to-edit: in select mode, hovering outlines an element with a source line and a click picks it.
@@ -151,7 +158,11 @@
       selecting = Boolean(e.data.on);
       if (!selecting) unhover();
     }
-    if (e.data.type === "theme") document.documentElement.classList.toggle("dark", Boolean(e.data.dark));
+    if (e.data.type === "theme") {
+      dark = Boolean(e.data.dark);
+      document.documentElement.classList.toggle("dark", dark);
+      if (modules["@mantine/core"]) mount();
+    }
   });
   // Errors from event handlers and async code after the first render.
   window.addEventListener("error", function (e) {

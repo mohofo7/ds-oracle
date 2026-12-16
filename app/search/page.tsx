@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import type { ComponentRecord, PropInfo } from "@/lib/catalog";
 import { ConfigError } from "@/lib/config";
 import { IndexMismatchError, type SearchHit } from "@/lib/retrieve";
+import { isLibraryId, LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { getRetriever } from "@/lib/server/retriever";
 
 export const metadata: Metadata = { title: "Search components · Design System Oracle" };
@@ -23,9 +24,19 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   );
 }
 
-function SearchForm({ q = "" }: { q?: string }) {
+function SearchForm({ q = "", library = "shadcn" }: { q?: string; library?: LibraryId }) {
   return (
-    <form role="search" action="/search" className="mt-6 flex gap-2">
+    <form role="search" action="/search" className="mt-6 flex flex-wrap gap-2">
+      <label htmlFor="library" className="sr-only">
+        Library
+      </label>
+      <select id="library" name="library" defaultValue={library} className={`rounded-md border border-zinc-300 bg-transparent px-2 py-2 dark:border-zinc-700 ${focusRing}`}>
+        {LIBRARY_IDS.map((id) => (
+          <option key={id} value={id}>
+            {LIBRARIES[id].title}
+          </option>
+        ))}
+      </select>
       <label htmlFor="q" className="sr-only">
         Describe the UI you need
       </label>
@@ -48,18 +59,21 @@ function SearchForm({ q = "" }: { q?: string }) {
 }
 
 async function Results({ searchParams }: { searchParams: PageProps<"/search">["searchParams"] }) {
-  const raw = (await searchParams).q;
-  const q = (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? "";
-  if (!q) return <SearchForm />;
+  const params = await searchParams;
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const q = first(params.q)?.trim() ?? "";
+  const lib = first(params.library);
+  const library: LibraryId = isLibraryId(lib) ? lib : "shadcn";
+  if (!q) return <SearchForm library={library} />;
 
   let hits: SearchHit[];
   try {
-    hits = await getRetriever().search(q, 5);
+    hits = await getRetriever(library).search(q, 5);
   } catch (e) {
     if (!(e instanceof IndexMismatchError || e instanceof ConfigError)) throw e;
     return (
       <>
-        <SearchForm q={q} />
+        <SearchForm q={q} library={library} />
         <p role="alert" className="mt-6 whitespace-pre-wrap rounded-md border border-red-300 p-4 text-sm text-red-800 dark:text-red-300">
           {e.message}
         </p>
@@ -69,7 +83,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
 
   return (
     <>
-      <SearchForm q={q} />
+      <SearchForm q={q} library={library} />
       <h2 className="sr-only">Results</h2>
       <p aria-live="polite" className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
         {hits.length} results for “{q}”

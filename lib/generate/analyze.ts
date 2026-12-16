@@ -1,8 +1,9 @@
 import ts from "typescript";
 import type { Catalog } from "../catalog";
+import { LIBRARIES } from "../libraries";
 
 /** Imports generated code may use besides the library's components. */
-export const EXTRA_ALLOWED_IMPORTS = ["react", "lucide-react", "sonner"];
+export const extraImports = (catalog: Pick<Catalog, "id">) => LIBRARIES[catalog.id ?? "shadcn"].extraImports;
 
 /** The code inside the first ```tsx fence, or the whole reply if there is no fence. */
 export function extractCode(reply: string): string {
@@ -39,16 +40,19 @@ export interface ImportReport {
   hasDefaultExport: boolean;
 }
 
-export function analyzeImports(code: string, catalog: Catalog): ImportReport {
-  const byPath = new Map(catalog.components.map((c) => [c.importPath, c]));
+export function analyzeImports(code: string, catalog: Pick<Catalog, "id"> & { components: Pick<Catalog["components"][number], "name" | "importPath" | "exports">[] }): ImportReport {
   const used = new Set<string>();
   const unknown: string[] = [];
   for (const imp of parseImports(code)) {
-    const comp = byPath.get(imp.source);
-    if (comp) {
-      used.add(comp.name);
-      for (const n of imp.names) if (!comp.exports.includes(n)) unknown.push(`${n} from ${imp.source}`);
-    } else if (!EXTRA_ALLOWED_IMPORTS.includes(imp.source)) {
+    // shadcn/ui has one module per component; Mantine exports every component from @mantine/core.
+    const comps = catalog.components.filter((c) => c.importPath === imp.source);
+    if (comps.length) {
+      for (const n of imp.names) {
+        const comp = comps.find((c) => c.exports.includes(n));
+        if (comp) used.add(comp.name);
+        else unknown.push(`${n} from ${imp.source}`);
+      }
+    } else if (!extraImports(catalog).includes(imp.source)) {
       unknown.push(imp.source);
     }
   }

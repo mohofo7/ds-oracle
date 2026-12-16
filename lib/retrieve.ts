@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { LibraryId } from "./libraries";
 import type { Catalog, ComponentRecord, VectorIndex } from "./catalog";
 import type { EmbeddingProvider } from "./providers/types";
 
@@ -64,7 +65,7 @@ export function checkIndex(index: VectorIndex, provider: EmbeddingProvider): voi
   const { id, dimensions } = index.provider;
   if (id !== provider.id || (provider.dimensions && dimensions !== provider.dimensions)) {
     throw new IndexMismatchError(
-      `data/index.json was built with ${id} (${dimensions} dims) but the configured embedding provider is ` +
+      `The index was built with ${id} (${dimensions} dims) but the configured embedding provider is ` +
         `${provider.id}${provider.dimensions ? ` (${provider.dimensions} dims)` : ""}. Run pnpm ingest.`,
     );
   }
@@ -76,12 +77,15 @@ export interface Retriever {
   search(query: string, k?: number): Promise<SearchHit[]>;
 }
 
-/** Load data/ once and check it matches the provider. Throws IndexMismatchError on mismatch. */
-export function createRetriever(provider: EmbeddingProvider, dataDir = path.join(process.cwd(), "data")): Retriever {
+/** Where `pnpm ingest` writes a library's catalog, tokens and index. */
+export const dataDirOf = (id: LibraryId) => path.join(/*turbopackIgnore: true*/ process.cwd(), "data", id);
+
+/** Load a library's data/ once and check it matches the provider. Throws IndexMismatchError on mismatch. */
+export function createRetriever(provider: EmbeddingProvider, dataDir = dataDirOf("shadcn")): Retriever {
   const readJson = <T>(f: string): T => {
     const p = path.join(/*turbopackIgnore: true*/ dataDir, f);
     // data/ is shipped with outputFileTracingIncludes in next.config.ts.
-    if (!fs.existsSync(/*turbopackIgnore: true*/ p)) throw new IndexMismatchError(`data/${f} is missing. Run pnpm ingest.`);
+    if (!fs.existsSync(/*turbopackIgnore: true*/ p)) throw new IndexMismatchError(`${path.relative(process.cwd(), path.join(dataDir, f))} is missing. Run pnpm ingest.`);
     return JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ p, "utf8")) as T;
   };
   const catalog = readJson<Catalog>("components.json");

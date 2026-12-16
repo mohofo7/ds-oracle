@@ -50,3 +50,22 @@ test("the model switcher sends the chosen provider", async ({ page }) => {
   const frame = page.frameLocator('iframe[title="Generated UI preview"]');
   await expect(frame.getByText("Profile (mock2)")).toBeVisible({ timeout: 60_000 });
 });
+
+test("Mantine: the library switcher loads Mantine's preview and repairs Mantine code", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Library").selectOption({ label: "Mantine" });
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText(/Problems per attempt: \d+ → 0/, { timeout: 60_000 });
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
+  await expect(frame.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
+  await expect(page.locator("iframe")).toHaveAttribute("src", /frame-mantine\.html$/);
+  const csp = (await page.request.get("/preview/frame-mantine.html")).headers()["content-security-policy"];
+  expect(csp).toContain("default-src 'none'");
+  await expect(page.getByRole("region", { name: "Components used" }).getByRole("link", { name: "TextInput" })).toHaveAttribute("href", "https://mantine.dev/core/text-input");
+  // Dark mode reaches Mantine through its provider.
+  await page.getByRole("region", { name: "Preview" }).getByRole("button", { name: "Light" }).click();
+  await expect(frame.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
+});

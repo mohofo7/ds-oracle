@@ -79,6 +79,7 @@ export function embeddingText(c: ComponentRecord): string {
   for (const e of c.examples) for (const m of e.code.matchAll(/<([A-Z]\w+)/g)) used.add(m[1]);
   return [
     `${c.title}: ${c.description}`,
+    c.keywords?.length ? `Also: ${c.keywords.join(", ")}` : "",
     c.subComponents.length ? `Parts: ${c.subComponents.join(", ")}` : "",
     propNames.length ? `Props: ${propNames.join(", ")}` : "",
     c.examples.length ? `Examples: ${c.examples.map((e) => e.title).join(", ")}; uses ${[...used].join(", ")}` : "",

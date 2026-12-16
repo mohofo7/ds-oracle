@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "providers:check": "node --env-file-if-exists=.env --import tsx scripts/providers-check.ts",
-    "vendor": "bash scripts/vendor.sh",
+    "vendor": "bash scripts/vendor.sh && bash scripts/vendor-mantine.sh",
     "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts",
     "eval:retrieval": "node --env-file-if-exists=.env --import tsx eval/retrieval.ts",
     "eval:generation": "node --env-file-if-exists=.env --import tsx eval/generation.ts",
@@ -19,12 +19,15 @@
     "prebuild": "pnpm preview:build",
     "predev": "pnpm preview:build",
     "eval:render": "tsx eval/render.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:record": "playwright test --config playwright.demo.config.ts && bash scripts/demo-gif.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
     "@base-ui/react": "1.6.0",
     "@huggingface/transformers": "^4.3.2",
+    "@mantine/core": "9.9.1",
+    "@mantine/hooks": "9.9.1",
     "@shadcn/react": "^0.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

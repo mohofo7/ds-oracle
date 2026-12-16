@@ -1,3 +1,5 @@
 # Render eval
 
-## library examples: 166/166 rendered
+## shadcn/ui examples: 166/166 rendered
+
+## Mantine demos: 244/244 rendered
