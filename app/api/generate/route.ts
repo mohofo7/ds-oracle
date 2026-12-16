@@ -27,6 +27,9 @@ const Body = z.object({
  * POST { prompt, provider?, library?, revise? } streams NDJSON events: plan, context, code (deltas), done; or error.
  * With `revise`, only code and done. Keys stay on the server; errors are sent as messages only.
  */
+/** A turn streams for up to a minute or two with slower models. */
+export const maxDuration = 300;
+
 export async function POST(request: Request) {
   const wait = generateLimiter().take(clientKey(request));
   if (wait) return Response.json({ error: `Rate limit reached. Try again in ${wait} s.` }, { status: 429, headers: { "retry-after": String(wait) } });

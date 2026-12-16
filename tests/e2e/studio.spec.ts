@@ -62,6 +62,8 @@ test("Mantine: the library switcher loads Mantine's preview and repairs Mantine 
   await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
   await expect(frame.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
   await expect(page.locator("iframe")).toHaveAttribute("src", /frame-mantine\.html$/);
+  const csp = (await page.request.get("/preview/frame-mantine.html")).headers()["content-security-policy"];
+  expect(csp).toContain("default-src 'none'");
   await expect(page.getByRole("region", { name: "Components used" }).getByRole("link", { name: "TextInput" })).toHaveAttribute("href", "https://mantine.dev/core/text-input");
   // Dark mode reaches Mantine through its provider.
   await page.getByRole("region", { name: "Preview" }).getByRole("button", { name: "Light" }).click();
