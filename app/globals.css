@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./theme/theme.css";
 
 :root {
   --background: #ffffff;
@@ -21,4 +22,14 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: system-ui, sans-serif;
+  /* The tool pages keep their own look; the poster theme applies inside .poster (the landing page). */
+  font-size: 1rem;
+}
+
+.poster {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 1.5;
 }
