@@ -138,3 +138,37 @@ test("guidelines: a failed review call never fails the turn", async ({ page }) =
   await expect(chat.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "History" })).toContainText("v1");
 });
+
+test("image: attach shows a thumbnail, an image-only request generates, revisions resend it, New clears it", async ({ page }) => {
+  // 1×1 PNG.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const bodies: { image?: { mediaType: string }; revise?: unknown; review?: unknown }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/generate")) bodies.push(r.postDataJSON());
+  });
+  await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("");
+  await expect(page.getByRole("button", { name: "Generate" })).toBeDisabled();
+  await page.getByLabel("Image file").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByAltText("Attached image")).toBeVisible();
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText(/Problems per attempt: \d+ → 0/, { timeout: 60_000 });
+  await expect(chat.getByAltText("Attached image")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Attach image" })).toHaveCount(0);
+
+  await page.getByLabel("Ask for a change").fill("Make the title bigger");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v2", { timeout: 60_000 });
+
+  const model = bodies.filter((b) => !b.review);
+  expect(model.length).toBeGreaterThanOrEqual(3); // generate, a repair, the follow-up
+  for (const b of model) expect(b.image?.mediaType).toBe("image/png");
+  for (const b of bodies.filter((b) => b.review)) expect(b.image).toBeUndefined();
+
+  await page.getByRole("button", { name: "New" }).click();
+  await expect(page.getByAltText("Attached image")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Attach image" })).toBeVisible();
+});
