@@ -2,7 +2,7 @@ import type { Catalog, ComponentRecord, Tokens } from "../catalog";
 import type { UsedGuideline } from "../guidelines/types";
 import type { ActiveGuidelines } from "../server/guidelines";
 import { completeJson } from "../providers/structured";
-import type { ChatProvider, Usage } from "../providers/types";
+import type { ChatImage, ChatProvider, Usage } from "../providers/types";
 import { extractCode } from "./analyze";
 import { generatorSystem, generatorUser, PlanSchema, plannerSystem, plannerUser, type Plan } from "./prompts";
 
@@ -46,7 +46,8 @@ export function contextFor(plan: Plan, catalog: Catalog): ComponentRecord[] {
 }
 
 /** Planner (structured) then generator (streamed). Yields events for the API route and the eval. */
-export async function* generate(request: string, deps: GenerateDeps): AsyncGenerator<GenerateEvent> {
+export async function* generate(request: string, deps: GenerateDeps, image?: ChatImage): AsyncGenerator<GenerateEvent> {
+  const images = image && [image];
   const usage = { inputTokens: 0, outputTokens: 0 };
   const add = (u: Usage) => {
     usage.inputTokens += u.inputTokens;
@@ -57,7 +58,7 @@ export async function* generate(request: string, deps: GenerateDeps): AsyncGener
   const hints = deps.search ? await deps.search(request, 10).catch(() => []) : [];
   const planned = await completeJson(
     deps.chat,
-    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints) }], maxTokens: 1500, temperature: 0 },
+    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints, !!image), images }], maxTokens: 1500, temperature: 0 },
     PlanSchema,
     "ui_plan",
   );
@@ -73,7 +74,7 @@ export async function* generate(request: string, deps: GenerateDeps): AsyncGener
   let reply = "";
   for await (const chunk of deps.chat.stream({
     system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
-    messages: [{ role: "user", content: generatorUser(request, plan) }],
+    messages: [{ role: "user", content: generatorUser(request, plan, !!image), images }],
     maxTokens: 8000,
     temperature: 0.2,
   })) {
@@ -97,6 +98,7 @@ export async function* revise(
   code: string,
   feedback: string,
   deps: GenerateDeps,
+  image?: ChatImage,
 ): AsyncGenerator<ReviseEvent> {
   const { plan: clean } = cleanPlan(plan, deps.catalog);
   const docs = contextFor(clean, deps.catalog);
@@ -108,7 +110,7 @@ export async function* revise(
   for await (const chunk of deps.chat.stream({
     system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
     messages: [
-      { role: "user", content: generatorUser(request, clean) },
+      { role: "user", content: generatorUser(request, clean, !!image), images: image && [image] },
       { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },
       { role: "user", content: `${feedback}\n\nReply with the full updated file in one \`\`\`tsx block.` },
     ],

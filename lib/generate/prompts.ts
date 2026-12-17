@@ -28,10 +28,20 @@ Use only names from this catalog:
 ${list}`;
 }
 
-export function plannerUser(request: string, hints: string[]): string {
-  return hints.length
-    ? `Request: ${request}\n\nSearch suggests these may be relevant: ${hints.join(", ")}`
-    : `Request: ${request}`;
+/** The image decides what is on screen and where; the library decides the look; guidelines win on conflict. */
+const IMAGE_INSTRUCTION = `The attached image shows the UI to rebuild. Follow its layout, structure, hierarchy and visible text as closely as the component library and the guidelines allow:
+- Build it only from the listed components, never by imitating the image's styling.
+- Map its colors to the nearest tokens; never copy raw color values.
+- Where the image conflicts with a guideline (for example an unlabeled field or low contrast), follow the guideline.
+- Replace photos and logos with placeholders built from library components.`;
+
+const withImage = (text: string, hasImage: boolean) => (hasImage ? `${text}\n\n${IMAGE_INSTRUCTION}` : text);
+
+export function plannerUser(request: string, hints: string[], hasImage = false): string {
+  return withImage(
+    hints.length ? `Request: ${request}\n\nSearch suggests these may be relevant: ${hints.join(", ")}` : `Request: ${request}`,
+    hasImage,
+  );
 }
 
 const MAX_EXAMPLE_CHARS = 1200;
@@ -136,7 +146,7 @@ Components:
 ${docs.map(componentDoc).join("\n\n")}`;
 }
 
-export function generatorUser(request: string, plan: Plan): string {
+export function generatorUser(request: string, plan: Plan, hasImage = false): string {
   const parts = plan.parts.map((p) => `- ${p.name}: ${p.purpose} (use ${p.components.join(" / ")})`).join("\n");
-  return `Request: ${request}\n\nPlan: ${plan.summary}\n${parts}`;
+  return withImage(`Request: ${request}\n\nPlan: ${plan.summary}\n${parts}`, hasImage);
 }
