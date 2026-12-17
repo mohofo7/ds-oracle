@@ -14,7 +14,7 @@ generated UI is a fixed example; the flow and the checks are real.</sub>
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -25,11 +25,11 @@ generated UI is a fixed example; the flow and the checks are real.</sub>
 pnpm install
 cp .env.example .env      # fill in CHAT_* (and EMBED_* if not using the local default)
 pnpm providers:check      # one real call per configured provider: OK/FAIL + latency
-pnpm vendor               # clone shadcn/ui and Mantine's docs at pinned commits into vendor/
-pnpm ingest               # data/<library>/components.json, tokens.json, index.json
+pnpm vendor               # clone shadcn/ui, Mantine's docs and the guideline pages at pinned commits into vendor/
+pnpm ingest               # data/<library>/components.json, tokens.json, index.json, data/guidelines/
 pnpm dev                  # http://localhost:3000 (studio), /search
-pnpm eval:retrieval       # recall@5 per query (--library mantine for Mantine)
-pnpm eval:generation      # plan, generate, validate and repair on the 20 eval queries
+pnpm eval:retrieval       # recall@5 per query (--library mantine for Mantine; --guidelines for guideline recall@3)
+pnpm eval:generation      # plan, generate, validate and repair on the 20 eval queries (--guidelines off|builtin,carbon,...)
 pnpm eval:render          # render that output in the preview frame
 pnpm gallery              # save full runs to data/gallery.json for the public /gallery page
 ```
@@ -43,8 +43,9 @@ model server), `pnpm lint` and `pnpm typecheck` the static checks. `pnpm dev` an
 ```mermaid
 flowchart LR
   subgraph build["Build time"]
-    V["pnpm vendor<br/>shadcn/ui + Mantine docs<br/>(pinned commits)"] --> I["pnpm ingest<br/>catalog, tokens,<br/>embeddings"]
+    V["pnpm vendor<br/>shadcn/ui + Mantine docs<br/>+ guideline pages<br/>(pinned commits)"] --> I["pnpm ingest<br/>catalog, tokens, guideline<br/>chunks, embeddings"]
     I --> D[("data/#lt;library#gt;/<br/>components.json<br/>tokens.json<br/>index.json")]
+    I --> DG[("data/guidelines/<br/>#lt;source#gt;/chunks.json<br/>index.json")]
     V --> P["pnpm preview:build<br/>module registry, theme,<br/>type bundle, worker"]
   end
 
@@ -54,6 +55,10 @@ flowchart LR
     R["Hybrid retrieval<br/>cosine + name boost"] --> PL
     D --> R
     D --> PL
+    DG --> GR["Guideline retrieval<br/>top 3 per source"]
+    PL --> GR
+    GR --> GE
+    RV["Guideline review<br/>structured output"]
     CP["ChatProvider<br/>anthropic | openai-compat"] --- PL
     CP --- GE
     EP["EmbeddingProvider<br/>local | openai-compat | voyage"] --- R
@@ -67,6 +72,8 @@ flowchart LR
     W -->|problems| S
     F -->|errors, a11y| S
     S -->|"repair (up to 3)"| G
+    S -->|"code with no mechanical problems"| RV
+    RV -->|"review findings"| S
   end
 
   P --> W
@@ -167,10 +174,53 @@ them; the studio and `/search` have a library switcher.
    and the library's style rules, and writes one TSX file that default-exports a component, imports only
    those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider?, library? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`POST /api/generate { prompt, provider?, library?, guidelines? }` streams NDJSON: `plan`, `context`, `code` deltas, then
 `done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
 asks the generator to update its previous code: the feedback is either a validation report (repair) or the
-user's follow-up instruction.
+user's follow-up instruction. With `review: { plan, code }` it makes one guideline-review call instead (see
+[Guidelines](#guidelines)).
+
+## Guidelines
+
+Generated UI should follow UX guidelines as well as the component library. Guidelines shape structure,
+behavior, hierarchy and wording only. The prompt says that the library's components, tokens and style rules
+always win, so Carbon's or GOV.UK's look and component names never replace shadcn/ui or Mantine's. Among
+guidelines the order is: pasted > repo custom > built-in > corpora.
+
+| Source | Where it comes from | Default |
+|---|---|---|
+| Built-in rules | `guidelines/builtin.md`: 20 short rules written in this repo, each with an id (`ux-one-primary`, `ux-confirm-destructive`, …). Small enough to go into the prompt whole. | on |
+| IBM Carbon | `pnpm vendor`: component usage and pattern pages of carbon-website | off |
+| GOV.UK Design System | `pnpm vendor`: component and pattern pages | off |
+| GitHub Primer | `pnpm vendor`: component and UI-pattern pages of primer/design | off |
+| Repo custom | `guidelines/custom/*.md` (see the README there) | always used in the app |
+| Pasted | A textarea in the studio's Guidelines menu: max 4000 characters, kept for the browser tab only (`sessionStorage`), sent with each request, never logged | used when present |
+
+- **Corpora** need `pnpm vendor` and then `pnpm ingest` (with embeddings; `pnpm ingest --guidelines-only` runs
+  just this part). Pages are split at H2/H3 headings into chunks of about 80 to 180 words and embedded with the
+  configured provider. Without `data/guidelines/<source>/index.json` a corpus yields nothing and the server
+  warns once; generation still works with the built-in rules. An index built with another embedding provider
+  is refused like the component index: run `pnpm ingest` again.
+- **Retrieval** runs after the planner. The query is the request plus each plan part and its components; each
+  enabled source (and repo custom) returns its top 3 chunks above a minimum score, capped at 8 chunks and about
+  2,500 tokens in total. Chunks go into the generator prompt under "Design guidelines", each with its id so
+  findings can cite it. Pasted text is quoted user content under its own heading and cannot replace the
+  system rules.
+- **UX lint** (`lib/validate/ux-lint.ts`, on when built-in rules are on): `ux-one-primary` (several primary
+  buttons side by side), `ux-confirm-destructive` (a destructive button that is neither inside a confirm
+  dialog nor the trigger of one) and `ux-placeholder-label` (a placeholder with no visible label). Source `ux`.
+- **Guideline review**: one structured-output model call that lists clear violations of the guidelines that
+  were used, at most 5, each citing a guideline id from the list (findings with other ids are dropped).
+  Source `guidelines`. It only runs on code that passed typecheck, lint, render and axe, is skipped on the last
+  allowed attempt (its findings could not be repaired), and does not run when no guidelines are active. A
+  review that fails (bad JSON, provider error) gives no findings and never fails the turn.
+- **Problems versus guideline findings.** Mechanical problems (`typecheck`, `lint`, `render`, `axe`) decide
+  success. Findings from `ux` and `guidelines` go through the same repair loop, but are counted apart and don't
+  make a result fail. The studio shows `2 → 0 → 0 (guidelines: 0 → 1 → 0)`.
+
+The studio's Guidelines menu has the switches for built-in rules, Carbon, GOV.UK and Primer, the number of
+repo custom files, and the pasted-text box; "Components and guidelines used" lists what shaped a result, with
+links to the docs.
 
 ## Live preview
 
@@ -201,6 +251,8 @@ Every result is checked in the browser before the user sees it as done:
 
 If anything fails, the problems go back to the generator ("Validation found these problems…") and the
 result is checked again, up to 3 repairs. The chat shows the problem count per attempt, for example `3 → 1 → 0`.
+When no mechanical problem is left, UX lint and the guideline review also feed this loop (see
+[Guidelines](#guidelines)).
 
 ## Studio
 
@@ -240,8 +292,8 @@ The public site doesn't need to spend your key:
 
 ## Deploy
 
-The app deploys to Vercel as is. `vercel.json` vendors both libraries and runs `pnpm ingest` before
-`pnpm build`, so the search index ships with the app; the serverless functions carry only the linux-x64 ONNX
+The app deploys to Vercel as is. `vercel.json` vendors both libraries and the guideline pages and runs `pnpm ingest` before
+`pnpm build`, so the search index and `data/guidelines/` ship with the app (`./data/**` is traced into the functions); the serverless functions carry only the linux-x64 ONNX
 runtime for query embeddings (under 100 MB), and the embedding model downloads to `/tmp` on a cold start.
 
 1. In Vercel, **Add New → Project** and import this repository (framework preset: Next.js; the build and
@@ -250,8 +302,9 @@ runtime for query embeddings (under 100 MB), and the embedding model downloads t
    - `CHAT_PROVIDER=anthropic`, `CHAT_MODEL=<model id>`, and `CHAT_API_KEY` as a **Sensitive** variable.
    - `ACCESS_CODE` (Sensitive) if you want live generation for people you give the code to. Leave it out for a
      gallery-only site: then the deployment makes no model calls at all, and `CHAT_*` can stay unset.
-   - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`). A turn
-     makes up to 4: the first draft and up to 3 repairs.
+   - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`, unchanged).
+     A turn makes up to 7 model calls: the first draft, up to 3 repairs and a guideline review after each of the
+     first 3 attempts. Each review counts as a request.
 3. **Cap the key**: create a separate API key for the deployment in a workspace of its own in the Claude
    Console, and set a monthly spend limit on that workspace. The rate limit is in memory per server
    instance, so the spend limit is the hard cap.
@@ -270,13 +323,24 @@ provider, saves `eval/results/retrieval-<library>-<provider>.json`, and rebuilds
 `eval/results/retrieval-<library>.md` with one column per provider run so far. To compare providers, change
 `EMBED_*`, then `pnpm ingest` and `pnpm eval:retrieval` again.
 
+`pnpm eval:retrieval --guidelines` does the same for guidelines: `eval/guideline-queries.json` lists about 12
+requests with the guideline pages each should retrieve per source; it prints recall@3 per source and writes
+`eval/results/guidelines-retrieval.md`. It needs `pnpm ingest` with embeddings.
+
 `pnpm eval:generation [--library mantine]` runs the planner and generator for each query with the configured
 chat provider, then the same checks as the app (lint, type check, render and axe in headless Chromium) and up
 to 3 repairs (`--retries N`, `--limit N`). It records first-pass and final success, average repairs, component
 recall and precision against the expected components, imports that don't exist, tokens and latency
-(`eval/results/generation-<library>.md`, one row per provider; run it once per `CHAT_*` setting to compare two
+(`eval/results/generation-<library>.md`, one row per provider and guideline setting; run it once per `CHAT_*` setting to compare two
 models, for example Claude and a local Ollama model). `pnpm eval:render` renders that code in the real preview
 frame in headless Chromium and counts what renders (`eval/results/render.md`).
+
+`--guidelines off|builtin|builtin,carbon,govuk,primer` picks the guideline setting (default: built-in only).
+`off` means no guidelines at all, repo custom ones included, so it is a true baseline; other settings include
+the repo custom files, and the run records which it used. First-pass and final success keep counting mechanical
+problems only, so they compare across settings. The same yardstick applies to every setting: after the final
+attempt the eval runs UX lint plus a review against the built-in rules, and adds columns for UX lint findings
+(first and final attempt) and review findings (final).
 
 Results so far:
 
@@ -287,6 +351,8 @@ Results so far:
   Mantine: 106 of 244 demos, mostly `color-contrast` (80: the default filled shade 6 and `c="dimmed"` text
   miss WCAG AA on white), then `aria-input-field-name` (15) and `button-name` (9). The Mantine prompt tells the
   model to use shade 8 and `gray.7` for that reason.
+- **Guidelines: not measured yet.** Guideline retrieval recall@3 and generation with guidelines on versus off
+  have not run with real models.
 - **Retrieval, generation and the repair loop with real models: not measured yet**, so there is no provider
   comparison table. The cloud environment this was built in could not reach huggingface.co and had no model
   keys. Run the evals locally with your `.env`. With the fake model server the pipeline works end to end for
@@ -299,6 +365,12 @@ Results so far:
   libraries do). The scope is an instruction to the model, not enforced; check the diff in History.
 - Some axe findings come from the library's defaults (see the results above), so the repair loop can spend its
   retries on them.
+- The guideline reviewer is a model grading model output, usually the same model that wrote it, so it shares
+  that model's blind spots. A yardstick review that fails reads as 0 findings, which flatters that run.
+  Guideline retrieval and generation with guidelines are not measured with real models yet (the cloud
+  environment this was built in had no model keys and could not download embeddings).
+- A corpus whose index is missing gives no guidance, with one server warning; run `pnpm vendor` and
+  `pnpm ingest`.
 - The rate limit is in memory per server instance (see [Deploy](#deploy)).
 - History lives in the page only; a reload starts fresh (no database, by design).
 - The `form` component has no Radix docs page upstream, so its record has no description.
@@ -320,3 +392,15 @@ Results so far:
 
 shadcn/ui and Mantine are MIT licensed; their licenses are copied to `vendor/shadcn/LICENSE.md` and
 `vendor/mantine/LICENSE` by `pnpm vendor`.
+
+Guideline pages are vendored by `pnpm vendor` into `vendor/guidelines/<source>/` with each repo's LICENSE; chunks
+of them are retrieved into prompts and shown in the studio with a link to the original page.
+
+- IBM Carbon (carbon-design-system/carbon-website): Apache License 2.0. The repo has no NOTICE file; the
+  vendored copy keeps its LICENSE.
+- GOV.UK Design System (alphagov/govuk-design-system): MIT. Contains public sector information licensed under
+  the Open Government Licence v3.0.
+- GitHub Primer (primer/design): MIT.
+
+Material Design and Shopify Polaris are left out: Material's guidelines are not in an open repo, and Polaris's
+license limits use to Shopify apps.
