@@ -1,0 +1,162 @@
+[
+  {
+    "id": "builtin/ux-one-primary",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "One primary action per area",
+    "text": "Give each form, dialog or card a single primary button. Make other actions secondary or ghost so the main path is obvious.\nSource: Nielsen, aesthetic and minimalist design.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-confirm-destructive",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Confirm destructive actions",
+    "text": "Ask for confirmation before deleting, discarding or overwriting data. Use a dialog that names what will be lost and a button that repeats the action (\"Delete project\"), not \"OK\".\nSource: Nielsen, error prevention.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-placeholder-label",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Placeholders are not labels",
+    "text": "Give every input a visible label. Use placeholder text only for an example of the format, because it disappears when the user types.\nSource: form guidance (GOV.UK, Carbon, Primer all label every field).",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-empty-state",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Design the empty state",
+    "text": "When a list or table has no data, say why and what to do next, with one action to add the first item. Never show a blank area.\nSource: Nielsen, help users recognize and recover; empty state patterns.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-error-state",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Show errors where they happen",
+    "text": "Say what went wrong and how to fix it, next to the field or area that failed, in plain words. Do not rely on color alone.\nSource: Nielsen, help users recognize, diagnose and recover from errors.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-button-verb",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Name buttons with a verb",
+    "text": "Label buttons with the action they perform: \"Save changes\", \"Send invite\". Avoid \"Submit\", \"OK\" and \"Click here\".\nSource: Nielsen, match between system and the real world; button label guidance.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-label-above-input",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Put labels above inputs",
+    "text": "Place the label above its field, left aligned, so it is read first and works on narrow screens. Put hints between the label and the input.\nSource: form layout guidance.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-group-related-fields",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Group related fields",
+    "text": "Put related fields together under a heading or fieldset (address, payment, contact). Keep each group short and in a logical order.\nSource: Gestalt proximity; form guidance.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-visible-status",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Show system status",
+    "text": "Show progress for anything slower than about a second: a spinner, skeleton or progress bar. Confirm completed actions with a visible message.\nSource: Nielsen, visibility of system status.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-consistent-wording",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Use consistent wording",
+    "text": "Use one term for one thing across the screen. Do not call the same object a \"project\", \"workspace\" and \"space\". Match button text to the heading it acts on.\nSource: Nielsen, consistency and standards.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-disable-with-reason",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Explain disabled actions",
+    "text": "If a control is disabled, show why (hint or tooltip) or leave it enabled and explain on click. A silent disabled button leaves users stuck.\nSource: Nielsen, help and documentation.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-undo-over-confirm",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Offer undo for reversible actions",
+    "text": "For actions that can be reversed (archive, move), apply them at once and offer \"Undo\" instead of asking first. Keep confirmation for permanent loss.\nSource: Nielsen, user control and freedom.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-required-optional",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Mark what is optional",
+    "text": "Ask only for information you need. Mark the exception: write \"(optional)\" in the label of optional fields rather than starring required ones.\nSource: GOV.UK form guidance.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-heading-hierarchy",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Keep a clear heading hierarchy",
+    "text": "Use one page title, then section headings in order. Make the visual size follow the level so users can scan the structure.\nSource: Nielsen, aesthetic and minimalist design; accessibility.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-inline-validation",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Validate at the right moment",
+    "text": "Validate when the user leaves a field or submits, not on every keystroke. Keep the entered value and focus the first error on submit.\nSource: form guidance.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-loading-skeleton",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Keep layout stable while loading",
+    "text": "Reserve space with a skeleton or fixed-size placeholder so content does not jump when data arrives.\nSource: Nielsen, visibility of system status; loading patterns.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-touch-target",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Make targets easy to hit",
+    "text": "Give clickable controls a comfortable target (about 44 by 44 px) and space between neighbors, and keep related actions close to the content they affect.\nSource: Fitts's law; accessibility.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-plain-language",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Write in plain language",
+    "text": "Use short sentences and everyday words in labels, messages and help. Front-load the important word. Avoid jargon and internal terms.\nSource: Nielsen, match between system and the real world.",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-keyboard-focus",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Keep everything reachable by keyboard",
+    "text": "Every action must work with the keyboard in a logical order, with a visible focus ring. In dialogs, move focus in and back to the trigger on close.\nSource: accessibility (WCAG 2.2 focus order and visible focus).",
+    "url": ""
+  },
+  {
+    "id": "builtin/ux-recognition-over-recall",
+    "source": "builtin",
+    "page": "Built-in rules",
+    "heading": "Show options instead of asking users to remember",
+    "text": "Offer choices in a select, radio group or suggestions list rather than a free text field when the valid values are known.\nSource: Nielsen, recognition rather than recall.",
+    "url": ""
+  }
+]

@@ -3,7 +3,7 @@ import type { GuidelineChunk, GuidelineSource } from "./types";
 const MAX_WORDS = 180;
 const SHORT_WORDS = 40;
 const MIN_INTRO_WORDS = 20;
-const SKIP_HEADING = /^(code|nunjucks|html|react|rails|figma|how to use the nunjucks macro|implementation|props|api)/i;
+const SKIP_HEADING = /^(code|nunjucks|html|react|rails|figma|how to use the nunjucks macro|implementation|props|api|live demo|related|references|feedback|how to test)/i;
 
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const kebab = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -15,18 +15,42 @@ export function cleanMarkdown(raw: string): string {
     .replace(/^---\n[\s\S]*?\n---\n?/, "")
     .replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, "")
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<AnchorLinks>[\s\S]*?<\/AnchorLinks>/g, "")
     .replace(/\{%[\s\S]*?%\}/g, "")
     .replace(/\{\{[\s\S]*?\}\}/g, "")
     .replace(/^import\s*\{[^}]*\}\s*from\s*["'][^"']+["'];?/gm, "")
     .replace(/^(?:import|export)\s[^\n]*$/gm, "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\{' '\}/g, " ")
+    .replace(/\{`([^`]*)`\}/g, "$1")
+    .replace(/\[([^\]]+)\]\(<?\[?[^)\s]*\)?>?\)/g, "$1")
+    .replace(/^(\|.*)$/gm, (row) => row.replace(/ {2,}/g, " ").replace(/-{4,}/g, "---"))
     .replace(/<\/?[A-Za-z][^>]*>/g, "")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-/** Pack paragraphs into pieces of at most MAX_WORDS. shortcut: a single paragraph over the cap is cut at a word boundary, split at sentences if that ever reads badly. */
+/** Cut one oversized paragraph into near-equal pieces at sentence boundaries (a single sentence over the cap is cut at a word boundary). */
+function splitLong(para: string): string[] {
+  const target = Math.ceil(wordCount(para) / Math.ceil(wordCount(para) / MAX_WORDS));
+  const out: string[] = [];
+  let cur: string[] = [];
+  for (const sentence of para.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)\s*/g) ?? [para]) {
+    for (let ws = sentence.split(/\s+/).filter(Boolean); ws.length; ) {
+      const room = target - cur.length;
+      if (room <= 0 || (cur.length && ws.length > room && cur.length + ws.length > MAX_WORDS)) { out.push(cur.join(" ")); cur = []; continue; }
+      const take = ws.length <= MAX_WORDS ? ws.length : room;
+      cur.push(...ws.slice(0, take));
+      ws = ws.slice(take);
+    }
+    if (cur.length >= target) { out.push(cur.join(" ")); cur = []; }
+  }
+  if (cur.length) out.push(cur.join(" "));
+  return out;
+}
+
+/** Pack paragraphs into pieces of at most MAX_WORDS; a tiny last piece joins the one before it when that fits. */
 function pack(body: string): string[] {
   const out: string[] = [];
   let cur = "";
@@ -34,8 +58,7 @@ function pack(body: string): string[] {
   for (const para of body.split(/\n{2,}/).filter((p) => p.trim())) {
     if (wordCount(para) > MAX_WORDS) {
       flush();
-      const ws = para.split(/\s+/);
-      for (let i = 0; i < ws.length; i += MAX_WORDS) out.push(ws.slice(i, i + MAX_WORDS).join(" "));
+      out.push(...splitLong(para));
     } else if (cur && wordCount(cur) + wordCount(para) > MAX_WORDS) {
       flush();
       cur = para;
@@ -44,6 +67,11 @@ function pack(body: string): string[] {
     }
   }
   flush();
+  const last = out[out.length - 1];
+  if (out.length > 1 && wordCount(last) < SHORT_WORDS && wordCount(out[out.length - 2]) + wordCount(last) <= MAX_WORDS) {
+    out.pop();
+    out[out.length - 1] += `\n\n${last}`;
+  }
   return out;
 }
 
@@ -60,11 +88,13 @@ export function chunkPage(opts: { source: GuidelineSource; page: string; slug: s
     chunks.push({ id: n === 1 ? base : `${base}-${n}`, source, page, heading, text, url });
   };
 
+  let skipH2 = false;
   for (const part of parts) {
-    const m = part.match(/^#{2,3} ([^\n]*)\n?([\s\S]*)$/);
-    const heading = m ? m[1].trim() : page;
-    const body = (m ? m[2] : part).trim();
-    if (!body || (m && SKIP_HEADING.test(heading))) continue;
+    const m = part.match(/^(#{2,3}) ([^\n]*)\n?([\s\S]*)$/);
+    const heading = m ? m[2].trim() : page;
+    const body = (m ? m[3] : part).trim();
+    if (m?.[1] === "##") skipH2 = SKIP_HEADING.test(heading);
+    if (!body || (m && (skipH2 || SKIP_HEADING.test(heading)))) continue;
     const n = wordCount(body);
     if (!m && n < MIN_INTRO_WORDS) continue;
     const prev = chunks[chunks.length - 1];

@@ -59,3 +59,31 @@ describe("chunkPage", () => {
     expect(out.map((c) => c.id)).toEqual(["carbon/p#a"]);
   });
 });
+
+describe("real-page findings", () => {
+  const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
+  const run = (markdown: string) => chunkPage({ source: "carbon", page: "P", slug: "p", url: "u", markdown });
+
+  it("splits a 181-word paragraph into even pieces at sentence boundaries", () => {
+    const sentences = Array.from({ length: 10 }, (_, i) => `${w(17, `s${i}_`)}.`).join(" ") + ` ${w(11, "t")}.`;
+    const out = run(`## A\n\n${sentences}`);
+    expect(out.length).toBe(2);
+    for (const c of out) { expect(words(c.text)).toBeGreaterThan(60); expect(c.text.trim()).toMatch(/\.$/); }
+  });
+  it("joins a tiny trailing piece to the previous one", () => {
+    const out = run(`## A\n\n${w(150, "a")}\n\n${w(25, "b")}\n\n${w(20, "c")}`);
+    expect(out.map((c) => words(c.text))).toEqual([150 + 25, 20]);
+  });
+  it("skips an H3 under a skipped H2, keeps it under the next H2", () => {
+    const out = run(`## Code\n\n${w(50)}\n\n### Variants\n\n${w(50, "v")}\n\n## Usage\n\n### Variants\n\n${w(50, "u")}`);
+    expect(out.map((c) => c.text.slice(0, 2))).toEqual(["u0"]);
+  });
+  it("drops anchor-link lists and flattens links, JSX spaces and table padding", () => {
+    const out = cleanMarkdown("<AnchorLinks>\n\n<AnchorLink>Overview</AnchorLink>\n\n</AnchorLinks>\n\nSee [the guide](https://a.b/c) and [x](<[https://y.z](https://y.z)>){' '}now.{`(preferred)`}\n\n| Key    | Action   |\n| ------ | -------- |");
+    expect(out).not.toContain("Overview");
+    expect(out).toContain("See the guide and x");
+    expect(out).toContain("(preferred)");
+    expect(out).not.toContain("`");
+    expect(out).not.toMatch(/https|\{' '\}|  /);
+  });
+});
