@@ -1,8 +1,19 @@
 import OpenAI from "openai";
-import type { ChatChunk, ChatProvider, ChatRequest, ChatResult } from "../types";
+import type { ChatChunk, ChatMessage, ChatProvider, ChatRequest, ChatResult } from "../types";
 import { jsonOnlyInstruction } from "../structured";
 
 type Body = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming;
+
+const toApi = ({ role, content, images }: ChatMessage): OpenAI.Chat.ChatCompletionMessageParam =>
+  images?.length && role === "user"
+    ? {
+        role,
+        content: [
+          ...images.map((i) => ({ type: "image_url" as const, image_url: { url: `data:${i.mediaType};base64,${i.data}` } })),
+          { type: "text" as const, text: content },
+        ],
+      }
+    : { role, content };
 
 export function createOpenAICompatChat(opts: { model: string; baseURL: string; apiKey?: string }): ChatProvider {
   // Local servers (Ollama, LM Studio) need no key, but the SDK insists on one.
@@ -17,7 +28,7 @@ export function createOpenAICompatChat(opts: { model: string; baseURL: string; a
       model: opts.model,
       max_tokens: req.maxTokens,
       ...(req.temperature !== undefined && { temperature: req.temperature }),
-      messages: [...(system ? [{ role: "system" as const, content: system }] : []), ...req.messages],
+      messages: [...(system ? [{ role: "system" as const, content: system }] : []), ...req.messages.map(toApi)],
       ...(req.jsonSchema && native && {
         response_format: { type: "json_schema" as const, json_schema: { name: req.jsonSchema.name, schema: req.jsonSchema.schema, strict: false } },
       }),
@@ -31,8 +42,10 @@ export function createOpenAICompatChat(opts: { model: string; baseURL: string; a
       return await call(body(req, true));
     } catch (e) {
       if (!(e instanceof OpenAI.APIError) || e.status !== 400) throw e;
+      const res = await call(body(req, false));
+      // Only after the fallback works: a 400 for another reason (an image the model can't read) must not stick.
       nativeSchema = false;
-      return call(body(req, false));
+      return res;
     }
   }
 

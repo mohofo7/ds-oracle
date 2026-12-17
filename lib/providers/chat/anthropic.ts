@@ -1,5 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { ChatChunk, ChatProvider, ChatRequest, ChatResult } from "../types";
+import type { ChatChunk, ChatMessage, ChatProvider, ChatRequest, ChatResult } from "../types";
+
+/** Image blocks first, then the text: Anthropic recommends images before the question. */
+const toApi = ({ role, content, images }: ChatMessage): Anthropic.MessageParam =>
+  images?.length
+    ? {
+        role,
+        content: [
+          ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mediaType, data: i.data } })),
+          { type: "text" as const, text: content },
+        ],
+      }
+    : { role, content };
 
 export function createAnthropicChat(opts: { model: string; apiKey: string; baseURL?: string }): ChatProvider {
   // Explicit baseURL so ambient ANTHROPIC_* env vars never bypass lib/config.ts.
@@ -10,7 +22,7 @@ export function createAnthropicChat(opts: { model: string; apiKey: string; baseU
     max_tokens: req.maxTokens,
     ...(req.temperature !== undefined && { temperature: req.temperature }),
     ...(req.system && { system: req.system }),
-    messages: req.messages,
+    messages: req.messages.map(toApi),
     // Structured output: a single forced tool whose input is the JSON we want.
     ...(req.jsonSchema && {
       tools: [{ name: req.jsonSchema.name, description: "Return the result.", input_schema: req.jsonSchema.schema as Anthropic.Tool.InputSchema }],

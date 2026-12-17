@@ -6,7 +6,14 @@ export interface EmbeddingProvider {
   embed(texts: string[], kind: "document" | "query"): Promise<number[][]>;
 }
 
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+export type ImageMediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+/** An image sent with a message: base64 data without a data: prefix. */
+export interface ChatImage {
+  mediaType: ImageMediaType;
+  data: string;
+}
+
+export type ChatMessage = { role: "user" | "assistant"; content: string; images?: ChatImage[] };
 
 export interface JsonSchemaSpec {
   name: string;

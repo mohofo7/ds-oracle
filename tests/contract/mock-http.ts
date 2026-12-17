@@ -13,6 +13,8 @@ export interface Script {
   /** Status to fail with when the request uses native structured output (openai-compat fallback test). */
   rejectNativeSchema?: number;
   failWith?: number;
+  /** Status to fail with when a message carries an image (a model without vision). */
+  rejectImages?: number;
 }
 
 export const newScript = (): Script => ({ text: "Hello world", json: [{ ok: true }], usage: { input: 11, output: 7 }, seen: [] });
@@ -66,6 +68,7 @@ export function openAIChatHandlers(s: Script, base: string) {
     http.post(`${base}/chat/completions`, async ({ request }) => {
       const body = await record(s, request);
       if (s.failWith) return HttpResponse.json({ error: { message: "bad key" } }, { status: s.failWith });
+      if (s.rejectImages && JSON.stringify(body.messages).includes('"image_url"')) return HttpResponse.json({ error: { message: "image input not supported" } }, { status: s.rejectImages });
       if (body.response_format && s.rejectNativeSchema) return HttpResponse.json({ error: { message: "response_format not supported" } }, { status: s.rejectNativeSchema });
       const messages = body.messages as { role: string; content: string }[];
       const structured = Boolean(body.response_format) || messages.some((m) => m.role === "system" && m.content.includes("JSON schema"));
