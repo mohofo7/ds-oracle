@@ -15,7 +15,7 @@ let nextId = 0;
 const pending = new Map<number, { resolve: (a: Analysis) => void; reject: (e: Error) => void }>();
 
 /** Typecheck + lint in the analysis Web Worker (started on first use; the first call per library loads about 1 MB of gzipped types). */
-export function analyze(code: string, library: LibraryId = "shadcn"): Promise<Analysis> {
+export function analyze(code: string, library: LibraryId = "shadcn", opts: { ux?: boolean } = {}): Promise<Analysis> {
   if (!worker) {
     worker = new Worker("/preview/build/analysis-worker.js");
     worker.onmessage = (e: MessageEvent<{ id: number; error?: string } & Partial<Analysis>>) => {
@@ -29,6 +29,6 @@ export function analyze(code: string, library: LibraryId = "shadcn"): Promise<An
   const id = ++nextId;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    worker!.postMessage({ id, code, library });
+    worker!.postMessage({ id, code, library, ux: opts.ux });
   });
 }
