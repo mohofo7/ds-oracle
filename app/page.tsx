@@ -45,6 +45,74 @@ const STEPS = [
   { title: "Repair", body: "Problems go back to the model, up to 3 times, until the count hits zero." },
 ];
 
+// Illustrative retrieval scores for the danger-zone request.
+const RETRIEVED: [string, number][] = [["alert-dialog", 92], ["card", 84], ["button", 77], ["input", 70], ["label", 61]];
+// What the checks found on the first draft of that request (3 problems).
+const CHECKS: [string, number][] = [["tsc", 1], ["eslint", 2], ["render", 0], ["axe", 0]];
+
+function Stage({ n, title, body, children }: { n: string; title: string; body: string; children: React.ReactNode }) {
+  return (
+    <li className="flex min-w-0 flex-col gap-4 bg-paper p-5 text-ink">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="m-0 text-title">{title}</h3>
+        <span className="font-mono text-[0.8125rem] text-accent-text">{n}</span>
+      </div>
+      {children}
+      <p className="m-0 mt-auto text-[0.9375rem]">{body}</p>
+    </li>
+  );
+}
+
+const SAMPLE_TSX = `import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogTrigger, /* … */ } from "@/components/ui/alert-dialog";
+
+export default function Settings() {
+  return (
+    <div className="mx-auto grid max-w-xl gap-6 p-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Profile</CardTitle>
+          <CardDescription>This is how others see you.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          <Label htmlFor="name">Name</Label>
+          <Input id="name" defaultValue="Ada Lovelace" />
+          <Label htmlFor="email">Email</Label>
+          <Input id="email" type="email" />
+          <Button>Save changes</Button>
+        </CardContent>
+      </Card>
+      <Card className="border-destructive">
+        {/* Danger zone: AlertDialog asks before deleting */}
+      </Card>
+    </div>
+  );
+}`;
+
+function ShowCard({ title, sub, danger, children }: { title: string; sub: string; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={`flex flex-col gap-4 rounded-xl border bg-white p-5 shadow-sm ${danger ? "border-[#fca5a5]" : "border-[#e4e4e7]"}`}>
+      <div>
+        <p className={`m-0 font-semibold ${danger ? "text-[#dc2626]" : ""}`}>{title}</p>
+        <p className="m-0 text-sm text-[#71717a]">{sub}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ShowField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">{label}</span>
+      <span className="rounded-md border border-[#e4e4e7] px-3 py-2 text-sm">{value}</span>
+    </div>
+  );
+}
+
 const FIGURES = [
   { term: "shadcn/ui components", value: "61" },
   { term: "Mantine components", value: "125" },
@@ -127,19 +195,19 @@ export default function Landing() {
           </figure>
         </section>
 
-        <section className="field border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+        <section className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">What it&rsquo;s for</h2>
-            <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
+            <p className="m-0 max-w-[46ch] lg:col-span-5">
               Generated UI is only useful if your team can keep it. The oracle writes code your design system already owns.
             </p>
           </div>
-          <ul className="m-0 grid list-none border-t-2 border-on-accent p-0 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="m-0 grid list-none border-t-2 border-ink p-0 sm:grid-cols-2 lg:grid-cols-4">
             {USES.map((u, i) => (
-              <li key={u.title} className="flex flex-col gap-3 border-b-2 border-on-accent py-6 sm:pr-6 sm:even:pl-6 lg:border-b-0 lg:pl-6 lg:first:pl-0 lg:not-last:border-r-2 sm:odd:border-r-2 lg:odd:border-r-2">
-                <span className="font-mono text-[0.875rem] text-on-accent-dim">0{i + 1}</span>
+              <li key={u.title} className="flex flex-col gap-3 border-b-2 border-ink py-6 sm:pr-6 sm:even:pl-6 lg:border-b-0 lg:pl-6 lg:first:pl-0 lg:not-last:border-r-2 sm:odd:border-r-2 lg:odd:border-r-2">
+                <span className="font-mono text-[0.875rem] text-accent-text">0{i + 1}</span>
                 <h3 className="m-0 text-title">{u.title}</h3>
-                <p className="m-0 text-[0.9375rem] text-on-accent-dim">{u.body}</p>
+                <p className="m-0 text-[0.9375rem]">{u.body}</p>
               </li>
             ))}
           </ul>
@@ -174,6 +242,32 @@ export default function Landing() {
           </ul>
         </section>
 
+        <section className="field border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+          <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
+            <h2 className="m-0 text-headline lg:col-span-7">What comes back</h2>
+            <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
+              One file of TSX on the left, the screen it renders on the right. Every element is a library component, every color a token.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-[2px] border-2 border-ink bg-ink lg:grid-cols-2">
+            <pre className="m-0 min-w-0 overflow-x-auto bg-ink p-6 font-mono text-[0.8125rem] leading-relaxed text-paper">{SAMPLE_TSX}</pre>
+            <div className="flex min-w-0 flex-col gap-4 bg-[#fafafa] p-6 font-sans text-[#18181b]" role="img" aria-label="The rendered settings page: a Profile card with name and email fields and a Save button, and a Danger zone card with a red Delete account button">
+              <ShowCard title="Profile" sub="This is how others see you.">
+                <ShowField label="Name" value="Ada Lovelace" />
+                <ShowField label="Email" value="ada@example.com" />
+                <span className="self-start rounded-md bg-[#18181b] px-4 py-2 text-sm font-medium text-white">Save changes</span>
+              </ShowCard>
+              <ShowCard title="Danger zone" sub="Deleting your account removes all of your data. This can't be undone." danger>
+                <span className="self-start rounded-md bg-[#dc2626] px-4 py-2 text-sm font-medium text-white">Delete account</span>
+              </ShowCard>
+              <p className="m-0 mt-auto font-mono text-[0.75rem] text-[#71717a]">shadcn/ui · light · 3 → 1 → 0 problems</p>
+            </div>
+          </div>
+          <p className="mt-6 mb-0 text-[0.9375rem] text-on-accent-dim">
+            Illustrated: the code is shortened and the preview is redrawn in shadcn/ui&rsquo;s default look.
+          </p>
+        </section>
+
         <section className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">See it run</h2>
@@ -190,33 +284,79 @@ export default function Landing() {
           </p>
         </section>
 
-        <section id="how" className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
-          <h2 className="mb-12 text-headline">How it works</h2>
-          <ol className="steps m-0 lg:grid-cols-5">
-            {STEPS.map((s) => (
-              <li key={s.title} className="text-base max-lg:border-b-2 max-lg:border-ink max-lg:pb-6">
-                <b className="block text-lg">{s.title}</b>
-                {s.body}
-              </li>
-            ))}
-          </ol>
-          <div className="mt-16 grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <p className="label mt-0 mb-2">Problems per attempt</p>
-              <p className="m-0 font-mono text-headline text-accent-text">3 → 1 → 0</p>
-              <p className="mt-4 mb-0 max-w-[40ch] text-[0.9375rem]">
-                The studio shows how many problems each attempt had. A result is done when the type check, lint, render and accessibility test all pass.
-              </p>
-            </div>
-            <dl className="m-0 grid grid-cols-2 self-end border-t-2 border-ink lg:col-span-7">
-              {FIGURES.map((f) => (
-                <div key={f.term} className="pt-4 pr-4 pb-6">
-                  <dt className="label">{f.term}</dt>
-                  <dd className="m-0 mt-1 font-mono text-figure">{f.value}</dd>
-                </div>
-              ))}
-            </dl>
+        <section id="how" className="field bg-lattice border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+          <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
+            <h2 className="m-0 text-headline lg:col-span-7">How it works</h2>
+            <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
+              Five stages for one request. The last two loop: problems go back to the model until the count hits zero, at most three times.
+            </p>
           </div>
+          <ol className="m-0 grid list-none grid-cols-1 gap-[2px] border-2 border-ink bg-ink p-0 md:grid-cols-2 lg:grid-cols-5">
+            <Stage n="01" title="Retrieve" body={STEPS[0].body}>
+              <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-hidden="true">
+                {RETRIEVED.map(([c, score]) => (
+                  <li key={c} className="grid grid-cols-[6.5rem_1fr] items-center gap-2 font-mono text-[0.8125rem]">
+                    <span className="truncate">{c}</span>
+                    <span className="h-3 bg-accent" style={{ width: `${score}%` }} />
+                  </li>
+                ))}
+              </ul>
+            </Stage>
+            <Stage n="02" title="Plan" body={STEPS[1].body}>
+              <div className="flex flex-col gap-3 border-l-4 border-accent pl-3" aria-hidden="true">
+                {TURN.plan.map((part) => (
+                  <div key={part.part} className="flex flex-col gap-1">
+                    <span className="text-[0.875rem] font-bold">{part.part}</span>
+                    <span className="flex flex-wrap gap-1">
+                      {part.components.map((c) => (
+                        <span key={c} className="border-2 border-ink px-1.5 font-mono text-[0.75rem]">{c}</span>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Stage>
+            <Stage n="03" title="Generate" body={STEPS[2].body}>
+              <pre className="m-0 overflow-hidden bg-ink p-3 font-mono text-[0.75rem] leading-relaxed text-paper" aria-hidden="true">{`<Card>
+  <CardHeader>
+    <CardTitle>Profile</CardTitle>
+  </CardHeader>
+  <Input id="name" />
+  <Button>Save</Button>
+</Card>`}</pre>
+            </Stage>
+            <Stage n="04" title="Check" body={STEPS[3].body}>
+              <ul className="m-0 flex list-none flex-col gap-[2px] border-2 border-ink bg-ink p-0" aria-hidden="true">
+                {CHECKS.map(([c, n]) => (
+                  <li key={c} className="flex items-center justify-between bg-white px-3 py-1.5 font-mono text-[0.8125rem]">
+                    {c}
+                    <span className={n ? "bg-accent px-1.5 text-on-accent" : "px-1.5"}>{n}</span>
+                  </li>
+                ))}
+              </ul>
+            </Stage>
+            <Stage n="05" title="Repair" body={STEPS[4].body}>
+              <div className="flex h-28 items-end gap-3 border-b-2 border-ink" aria-hidden="true">
+                {TURN.attempts.map((a) => (
+                  <div key={a.name} className="flex flex-1 flex-col items-center gap-1">
+                    <span className="font-mono text-[0.8125rem] font-bold">{a.problems}</span>
+                    <span className={a.problems ? "w-full bg-accent" : "w-full border-2 border-ink"} style={{ height: `${Math.max(a.problems * 24, 6)}px` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-3 font-mono text-[0.6875rem]" aria-hidden="true">
+                {TURN.attempts.map((a) => <span key={a.name} className="flex-1 text-center">{a.name}</span>)}
+              </div>
+            </Stage>
+          </ol>
+          <dl className="m-0 mt-12 grid grid-cols-2 border-t-2 border-on-accent lg:grid-cols-4">
+            {FIGURES.map((f) => (
+              <div key={f.term} className="pt-4 pr-4 pb-2">
+                <dt className="label text-on-accent-dim">{f.term}</dt>
+                <dd className="m-0 mt-1 font-mono text-figure">{f.value}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section className="bg-ink px-6 py-16 text-paper lg:px-8 lg:py-24">
