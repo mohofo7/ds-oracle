@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GalleryEntry } from "@/lib/gallery";
+import { SOURCE_LABELS } from "@/lib/guidelines/types";
 import { LIBRARIES } from "@/lib/libraries";
 import { formatProblems } from "@/lib/validate/problems";
 import { Preview, type PreviewHandle } from "./preview";
@@ -64,6 +65,29 @@ export function GalleryView({ entries }: { entries: GalleryEntry[] }) {
             ))}
           </ul>
         </section>
+        {entry.guidelines && (
+          <section aria-label="Guidelines used">
+            <h3 className="font-medium">Guidelines: {entry.guidelines.label}</h3>
+            {Object.entries(Object.groupBy(entry.guidelines.used, (g) => g.source)).map(([source, items]) => (
+              <div key={source} className="mt-1">
+                <h4 className="text-xs font-medium">{SOURCE_LABELS[source as keyof typeof SOURCE_LABELS]}</h4>
+                <ul className="flex flex-col gap-1">
+                  {items!.map((g) => (
+                    <li key={g.id} className="text-xs">
+                      {g.url ? (
+                        <a href={g.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                          {g.page} — {g.heading}
+                        </a>
+                      ) : (
+                        `${g.page} — ${g.heading}`
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        )}
         <div role="group" aria-label="Attempts" className="flex flex-wrap gap-1">
           {entry.attempts.map((a, i) => (
             <button

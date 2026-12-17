@@ -5,20 +5,27 @@ import ts from "typescript";
 import { loadChatConfig, loadEmbedConfig } from "../lib/config";
 import type { Catalog, Tokens } from "../lib/catalog";
 import { generate, repairFeedback, revise, type GenerateDeps } from "../lib/generate/pipeline";
+import { reviewCode } from "../lib/generate/review";
+import type { GuidelineSettings } from "../lib/guidelines/retrieve";
+import { selectGuidelines, type ActiveGuidelines } from "../lib/server/guidelines";
+import { uxLint } from "../lib/validate/ux-lint";
 import type { Plan } from "../lib/generate/prompts";
 import type { LibraryId } from "../lib/libraries";
 import { createChatProvider, createEmbeddingProvider } from "../lib/providers";
 import { createRetriever, dataDirOf } from "../lib/retrieve";
 import { lint } from "../lib/validate/lint";
-import { formatProblems, renderProblems, type Problem } from "../lib/validate/problems";
+import { formatProblems, isMechanical, renderProblems, type Problem } from "../lib/validate/problems";
 import { createTypechecker } from "../lib/validate/typecheck";
 import { buildTypeBundle } from "../lib/validate/types-bundle";
 import { createRenderer } from "./render";
 
 const readJson = <T>(p: string): T => JSON.parse(fs.readFileSync(p, "utf8")) as T;
 
-/** The configured chat provider, the library's data, search hints when an index exists, and the app's checks. */
-export async function setup(library: LibraryId) {
+export interface GuidelineEval { settings: GuidelineSettings; off: boolean }
+export type Review = (code: string, request: string, plan: Plan) => Promise<{ problems: Problem[]; usage: { input: number; output: number } }>;
+
+/** The configured chat provider, the library's data, search hints when an index exists, and the app's checks. With `off`, repo guidelines are excluded too. */
+export async function setup(library: LibraryId, guidelines: GuidelineEval = { settings: { builtin: true, sources: [] }, off: false }) {
   const catalog = { id: library, ...readJson<Catalog>(path.join(dataDirOf(library), "components.json")) };
   const tokens = readJson<Tokens>(path.join(dataDirOf(library), "tokens.json"));
   const chat = createChatProvider(loadChatConfig());
@@ -31,8 +38,23 @@ export async function setup(library: LibraryId) {
   } catch (e) {
     console.warn(`Search hints off: ${(e as Error).message}`);
   }
-  const validate = async (code: string): Promise<Problem[]> => [...lint(code, catalog), ...typecheck(code), ...renderProblems(await renderer.render(code))];
-  return { deps: { chat, catalog, tokens, search } satisfies GenerateDeps, validate, close: () => renderer.close() };
+  const { settings, off } = guidelines;
+  const select = (request: string, plan: Plan) => selectGuidelines(request, plan, catalog, settings, { includeCustom: !off });
+  const validate = async (code: string): Promise<Problem[]> => [
+    ...lint(code, catalog), ...typecheck(code), ...renderProblems(await renderer.render(code)), ...(settings.builtin ? uxLint(code, library) : []),
+  ];
+  const review: Review = async (code, request, plan) => {
+    const r = await reviewCode(code, request, await select(request, plan), chat);
+    return { problems: r.problems, usage: { input: r.usage.inputTokens, output: r.usage.outputTokens } };
+  };
+  // The yardstick is the same for every setting: UX lint plus a review against the built-in rules only.
+  let builtinOnly: ActiveGuidelines | undefined;
+  const yardstick = async (first: string, final: string, request: string, plan: Plan) => {
+    builtinOnly ??= await selectGuidelines(request, plan, catalog, { builtin: true, sources: [] }, { includeCustom: false });
+    const r = await reviewCode(final, request, builtinOnly, chat);
+    return { uxFirst: uxLint(first, library).length, uxFinal: uxLint(final, library).length, reviewFinal: r.problems.length, usage: r.usage };
+  };
+  return { deps: { chat, catalog, tokens, search, guidelines: select } satisfies GenerateDeps, validate, review, yardstick, close: () => renderer.close() };
 }
 
 export interface Attempt {
@@ -47,12 +69,15 @@ export async function generateWithRepairs(
   validate: (code: string) => Promise<Problem[]>,
   maxRetries: number,
   attempts: Attempt[] = [],
-): Promise<{ plan: Plan; attempts: Attempt[]; usage: { input: number; output: number } }> {
+  review?: Review,
+): Promise<{ plan: Plan; attempts: Attempt[]; usage: { input: number; output: number }; guidelines: { id: string; source: string; page: string; heading: string; url: string }[] }> {
   const usage = { input: 0, output: 0 };
   let plan: Plan | undefined;
   let code = "";
+  let used: { id: string; source: string; page: string; heading: string; url: string }[] = [];
   for await (const ev of generate(prompt, deps)) {
     if (ev.type === "plan") plan = ev.plan;
+    if (ev.type === "context") used = ev.guidelines;
     if (ev.type === "done") {
       code = ev.code;
       usage.input += ev.usage.inputTokens;
@@ -61,7 +86,14 @@ export async function generateWithRepairs(
   }
   if (!plan || !code) throw new Error("no output");
   for (;;) {
-    const problems = await validate(code);
+    let problems = await validate(code);
+    // Same rule as the studio: review only clean code, never on the last attempt, and only with guidelines active.
+    if (review && !problems.some(isMechanical) && attempts.length < maxRetries) {
+      const r = await review(code, prompt, plan);
+      problems = [...problems, ...r.problems];
+      usage.input += r.usage.input;
+      usage.output += r.usage.output;
+    }
     attempts.push({ code, problems });
     if (!problems.length || attempts.length > maxRetries) break;
     for await (const ev of revise(prompt, plan, code, repairFeedback(formatProblems(problems)), deps)) {
@@ -72,5 +104,5 @@ export async function generateWithRepairs(
       }
     }
   }
-  return { plan, attempts, usage };
+  return { plan, attempts, usage, guidelines: used };
 }

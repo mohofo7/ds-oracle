@@ -4,6 +4,7 @@
  *   pnpm gallery                                   the default set of eval queries for both libraries
  *   pnpm gallery --library mantine --ids login,faq    eval queries by id
  *   pnpm gallery --library shadcn --prompt "A kanban board with three columns"
+ *   pnpm gallery --guidelines off|builtin,carbon,...   guideline setting (default builtin)
  * Entries with the same id are replaced. Needs pnpm preview:build (for the render check). Commit the file to publish.
  */
 import fs from "node:fs";
@@ -11,7 +12,7 @@ import path from "node:path";
 import type { Gallery, GalleryEntry } from "../lib/gallery";
 import { isLibraryId, LIBRARY_IDS, type LibraryId } from "../lib/libraries";
 import { generateWithRepairs, setup } from "../eval/run";
-import type { Query } from "../eval/metrics";
+import { parseGuidelinesArg, type Query } from "../eval/metrics";
 
 const FILE = path.resolve(process.env.GALLERY_PATH ?? "data/gallery.json");
 const DEFAULTS: Record<LibraryId, string[]> = {
@@ -41,15 +42,16 @@ async function main() {
       }
   }
 
+  const g = parseGuidelinesArg(process.argv);
   const gallery: Gallery = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, "utf8")) : { entries: [] };
   for (const library of new Set(jobs.map((j) => j.library))) {
-    const { deps, validate, close } = await setup(library);
+    const { deps, validate, review, close } = await setup(library, g);
     try {
       for (const job of jobs.filter((j) => j.library === library)) {
         const t0 = performance.now();
         try {
-          const { plan, attempts, usage } = await generateWithRepairs(job.prompt, deps, validate, 3);
-          const entry: GalleryEntry = { id: job.id, library, provider: deps.chat.id, date: new Date().toISOString(), prompt: job.prompt, plan, attempts, tokens: usage, ms: Math.round(performance.now() - t0) };
+          const { plan, attempts, usage, guidelines } = await generateWithRepairs(job.prompt, deps, validate, 3, [], review);
+          const entry: GalleryEntry = { id: job.id, library, provider: deps.chat.id, date: new Date().toISOString(), prompt: job.prompt, plan, attempts, guidelines: { label: g.label, used: guidelines as NonNullable<GalleryEntry["guidelines"]>["used"] }, tokens: usage, ms: Math.round(performance.now() - t0) };
           gallery.entries = [...gallery.entries.filter((e) => e.id !== job.id), entry];
           fs.writeFileSync(FILE, JSON.stringify(gallery, null, 2) + "\n");
           console.log(`saved  ${job.id.padEnd(36)} problems ${attempts.map((a) => a.problems.length).join(" → ")}`);
