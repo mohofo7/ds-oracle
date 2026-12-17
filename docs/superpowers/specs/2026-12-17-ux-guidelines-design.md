@@ -107,8 +107,8 @@ Extends the existing script; `--guidelines-only` runs just this part.
 - Parse each page: drop front matter, imports, JSX/MDX components, Nunjucks tags, code blocks and sections
   about implementation (headings like "Code", "How to use the Nunjucks macro", "Accessibility" stays).
 - Chunk by H2/H3 section. A chunk record: `{ id, source, page, heading, text, url }`, where `url` is the public
-  docs page. Very short sections merge into the previous one; long ones split at paragraphs (target 150 to 400
-  words).
+  docs page. Very short sections merge into the previous one; long ones split at paragraphs (target 80 to 180
+  words, because the default local embedding model, MiniLM, reads only about 256 tokens).
 - Embed `page title + heading + text` with the configured embedding provider. Write
   `data/guidelines/<source>/chunks.json` and `index.json` (same format and provider check as components).
 - Custom repo files go through the same path as source `custom` (H2/H3 chunks, `url` empty).
@@ -168,12 +168,14 @@ plan's reasons stay about components).
   is not inside an `AlertDialog`/`Dialog` (shadcn) or `Modal` (Mantine) and is not the trigger that opens one.
 - `ux-placeholder-label`: a text input with a placeholder but no visible label (axe accepts some of these).
 
-These report as `source: "lint"` with their rule id, like the existing lint rules.
+These report as a new `source: "ux"` with their rule id. They count as guideline findings, not as
+mechanical problems: they don't block the review, and they're shown with the guideline findings.
 
 **Guideline review** (new model call):
 
 - Runs on an attempt only when the mechanical checks (type check, lint, render, axe) found nothing, so it never
-  reviews broken code and adds at most one call per attempt.
+  reviews broken code and adds at most one call per attempt. It is skipped on the last allowed attempt, whose
+  findings could not be repaired anyway.
 - Structured output (`completeJson`, zod): `{ findings: { guideline: string, line?: number, message: string }[] }`,
   at most 5 findings, only clear violations of the listed guidelines, each citing a guideline id from the list.
   Findings with an unknown id are dropped.
@@ -182,8 +184,14 @@ These report as `source: "lint"` with their rule id, like the existing lint rule
   code. It returns one `review` NDJSON event. The studio and `eval/run.ts` call it.
 - When no guidelines are on (built-in off, no corpora, no custom), there is no review call.
 
-The repair loop stays at 3 repairs. A turn's worst case grows from 4 to 8 model calls (each attempt: draft or
-repair, plus review); the README's rate-limit note is updated.
+**Problems versus guideline findings.** Mechanical problems (`typecheck`, `lint`, `render`, `axe`) decide
+success, as today. Guideline findings (`ux`, `guidelines`) are repaired in the same loop, but are counted and
+shown separately. A result with only guideline findings left is not a failure: the studio says "No problems
+found. 2 guideline findings left." The loop ends when both lists are empty or the 3 repairs are used up.
+
+The repair loop stays at 3 repairs. A turn's worst case grows from 4 to 7 model calls (draft, 3 repairs, and a
+review after each of the first 3 attempts). The rate limit defaults stay; the README's rate-limit note is
+updated.
 
 ### 7. Studio
 
@@ -200,7 +208,11 @@ repair, plus review); the README's rate-limit note is updated.
 ### 8. Eval
 
 - `pnpm eval:generation --guidelines off|builtin|builtin,carbon,…` (default: the app default, built-in on).
-  The setting is part of the run's key, so the markdown table gets one row per provider and setting.
+  The setting is part of the run's key, so the markdown table gets one row per provider and setting. In the eval,
+  `off` means no guidelines at all, repo custom ones included, so it is a true baseline; other settings include
+  the repo custom guidelines, and the run records which custom files it used. (In the app, repo custom guidelines
+  are always used.)
+- First-pass and final success keep counting mechanical problems only, so they compare fairly across settings.
 - **Guideline score, the same yardstick for every setting**: after the final attempt, the eval runs the UX lint
   rules plus a guideline review against the **built-in rules** only, whatever the run used. New columns:
   UX lint findings (first and final), review findings (final), and first-pass and final success as today.
@@ -235,6 +247,12 @@ repair, plus review); the README's rate-limit note is updated.
 - Review as a mode of `/api/generate`.
 - Eval yardstick = built-in rules for every setting; guideline retrieval recall@3 eval.
 - The three UX lint rules listed; the rest of the built-in rules are checked by the review only.
+- Guideline findings are counted apart from mechanical problems and don't make a result fail; success in the app
+  and the eval stays mechanical.
+- UX lint findings are their own source (`ux`) and don't block the review.
+- No review on the last allowed attempt (worst case 7 model calls per turn); rate-limit defaults unchanged.
+- Eval `--guidelines off` excludes repo custom guidelines too; the app always uses them.
+- Chunks of 80 to 180 words, to fit the default embedding model.
 
 ## Left to the builder
 
