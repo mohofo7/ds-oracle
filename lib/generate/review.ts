@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChatProvider, Usage } from "../providers/types";
+import { quotePasted } from "./prompts";
 import { completeJson } from "../providers/structured";
 import { hasAnyGuidelines, type ActiveGuidelines } from "../server/guidelines";
 import type { Problem } from "../validate/problems";
@@ -8,9 +9,11 @@ export const ReviewSchema = z.object({
   findings: z.array(z.object({ guideline: z.string(), line: z.number().int().positive().optional(), message: z.string() })),
 });
 export const MAX_FINDINGS = 5;
+/** Keeps repair feedback under the route's 8000-char limit. */
+export const MAX_MESSAGE = 300;
 
 const list = (g: ActiveGuidelines) => [
-  ...(g.pasted ? [`- [pasted] The user's own guidelines:\n${g.pasted}`] : []),
+  ...(g.pasted ? [`- [pasted] The user's own guidelines, quoted text:\n${quotePasted(g.pasted)}`] : []),
   ...[...g.builtin, ...g.retrieved].map((c) => `- [${c.id}] ${c.heading}: ${c.text.trim()}`),
 ];
 
@@ -39,7 +42,7 @@ export async function reviewCode(
     const problems = r.data.findings
       .filter((f) => ids.has(f.guideline))
       .slice(0, MAX_FINDINGS)
-      .map((f): Problem => ({ source: "guidelines", guideline: f.guideline, line: f.line, message: `${f.guideline}: ${f.message}` }));
+      .map((f): Problem => ({ source: "guidelines", guideline: f.guideline, line: f.line, message: `${f.guideline}: ${f.message.slice(0, MAX_MESSAGE)}` }));
     return { problems, usage: r.usage };
   } catch (e) {
     console.error("[review]", e instanceof Error ? e.message : e);

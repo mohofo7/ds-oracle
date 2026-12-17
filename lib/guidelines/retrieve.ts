@@ -54,15 +54,20 @@ export function rankSource(queryVector: number[], src: LoadedSource, componentNa
     .slice(0, k);
 }
 
-/** Flattens in source order; chunks already ranked within each source. */
+/** Round-robin by rank across sources (first source first in each round) so every source gets a share of the cap. */
 export function pickGuidelines(perSource: { chunk: GuidelineChunk; score: number }[][]): GuidelineChunk[] {
+  const lists = perSource.map((s) => s.filter((h) => h.score >= MIN_SCORE));
   const out: GuidelineChunk[] = [];
   let tokens = 0;
-  for (const { chunk } of perSource.flatMap((s) => s.filter((h) => h.score >= MIN_SCORE))) {
-    const t = Math.ceil((chunk.heading.length + chunk.text.length) / 4);
-    if (out.length >= MAX_CHUNKS || tokens + t > MAX_TOKENS) break;
-    out.push(chunk);
-    tokens += t;
+  for (let rank = 0; out.length < MAX_CHUNKS && lists.some((l) => rank < l.length); rank++) {
+    for (const l of lists) {
+      if (rank >= l.length || out.length >= MAX_CHUNKS) continue;
+      const { chunk } = l[rank];
+      const t = Math.ceil((chunk.heading.length + chunk.text.length) / 4);
+      if (tokens + t > MAX_TOKENS) continue;
+      out.push(chunk);
+      tokens += t;
+    }
   }
   return out;
 }

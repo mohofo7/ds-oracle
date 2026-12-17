@@ -51,7 +51,7 @@ async function main() {
         const t0 = performance.now();
         try {
           const { plan, attempts, usage, guidelines } = await generateWithRepairs(job.prompt, deps, validate, 3, [], review);
-          const entry: GalleryEntry = { id: job.id, library, provider: deps.chat.id, date: new Date().toISOString(), prompt: job.prompt, plan, attempts, guidelines: { label: g.label, used: guidelines as NonNullable<GalleryEntry["guidelines"]>["used"] }, tokens: usage, ms: Math.round(performance.now() - t0) };
+          const entry: GalleryEntry = { id: job.id, library, provider: deps.chat.id, date: new Date().toISOString(), prompt: job.prompt, plan, attempts, guidelines: { label: g.label, used: guidelines }, tokens: usage, ms: Math.round(performance.now() - t0) };
           gallery.entries = [...gallery.entries.filter((e) => e.id !== job.id), entry];
           fs.writeFileSync(FILE, JSON.stringify(gallery, null, 2) + "\n");
           console.log(`saved  ${job.id.padEnd(36)} problems ${attempts.map((a) => a.problems.length).join(" → ")}`);

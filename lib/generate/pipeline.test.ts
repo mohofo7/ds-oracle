@@ -73,6 +73,8 @@ it("revise sends the previous code and feedback, and streams the new file", asyn
   expect(msgs[1].content).toContain("old code");
   expect(msgs[2].content).toContain("- [lint] x");
   expect(seen[0].system).toContain("@/components/ui/card");
+  expect(events.map((e) => e.type)).toEqual(["context", "code", "code", "code", "code", "done"]);
+  expect(events[0]).toEqual({ type: "context", components: ["card"], guidelines: [] });
   expect(events.at(-1)).toMatchObject({ type: "done", code: "export default function B() { return null }\n" });
 });
 
@@ -87,7 +89,9 @@ it("generate and revise put guidelines in the generator prompt; context lists th
   for await (const e of generate("a button", { chat, catalog, tokens, guidelines })) events.push(e);
   expect(events[1]).toEqual({ type: "context", components: ["button"], guidelines: [{ id: "builtin/ux-one-primary", source: "builtin", page: "ux", heading: "One primary", url: "u" }] });
   expect(seen[1].system).toContain("[builtin/ux-one-primary]");
-  for await (const e of revise("a button", plan1, "old", "fix", { chat, catalog, tokens, guidelines })) void e;
+  const rev: { type: string }[] = [];
+  for await (const e of revise("a button", plan1, "old", "fix", { chat, catalog, tokens, guidelines })) rev.push(e);
+  expect(rev[0]).toMatchObject({ type: "context", guidelines: [{ id: "builtin/ux-one-primary" }] });
   expect(seen[2].system).toContain("[builtin/ux-one-primary]");
   expect(calls).toEqual(["a button", "a button"]);
 });

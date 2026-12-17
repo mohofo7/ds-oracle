@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
-import { CORPUS_IDS, SOURCE_LABELS, type CorpusId } from "@/lib/guidelines/types";
+import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
 import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
 
@@ -17,13 +17,6 @@ type Event =
   | { type: "done"; code: string; usage: { inputTokens: number; outputTokens: number } }
   | { type: "error"; message: string };
 
-interface UsedGuideline {
-  id: string;
-  source: keyof typeof SOURCE_LABELS;
-  page: string;
-  heading: string;
-  url: string;
-}
 interface GuidelineSettings {
   builtin: boolean;
   sources: CorpusId[];
@@ -186,7 +179,7 @@ export function Studio() {
       let p = plan;
       let req = request;
       let c: string;
-      let seen: UsedGuideline[] = [];
+      let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
       const body = { provider: provider || undefined, library, guidelines: guidelineBody() };
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -449,11 +442,11 @@ export function Studio() {
                 </li>
               ))}
             </ul>
-            {Object.entries(Object.groupBy(usedGuidelines, (g) => g.source)).map(([source, items]) => (
+            {groupBySource(usedGuidelines).map(([source, items]) => (
               <div key={source} className="mt-2">
                 <h3 className="text-xs font-medium">{SOURCE_LABELS[source as keyof typeof SOURCE_LABELS]}</h3>
                 <ul className="flex flex-col gap-1">
-                  {items!.map((g) => (
+                  {items.map((g) => (
                     <li key={g.id} className="text-xs">
                       {g.url ? (
                         <a href={g.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">

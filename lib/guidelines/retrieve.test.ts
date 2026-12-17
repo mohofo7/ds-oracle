@@ -40,6 +40,18 @@ describe("pickGuidelines", () => {
     const s = Array.from({ length: 4 }, (_, i) => [hit(`a/${i}`, 0.9), hit(`b/${i}`, 0.9), hit(`c/${i}`, 0.9)]);
     expect(pickGuidelines(s)).toHaveLength(MAX_CHUNKS);
   });
+  it("interleaves by rank so every source is represented", () => {
+    const s = ["custom", "a", "b", "c"].map((n) => [hit(`${n}/1`, 0.9), hit(`${n}/2`, 0.9), hit(`${n}/3`, 0.9)]);
+    const ids = pickGuidelines(s).map((c) => c.id);
+    expect(ids).toHaveLength(MAX_CHUNKS);
+    expect(ids.slice(0, 4)).toEqual(["custom/1", "a/1", "b/1", "c/1"]);
+    for (const n of ["custom", "a", "b", "c"]) expect(ids.some((i) => i.startsWith(n))).toBe(true);
+  });
+  it("skips a chunk that would exceed the budget instead of stopping", () => {
+    const big = "x".repeat(8000); // ~2000 tokens
+    const ids = pickGuidelines([[hit("a/1", 0.9, big), hit("a/2", 0.9, big)], [hit("b/1", 0.9)]]).map((c) => c.id);
+    expect(ids).toEqual(["a/1", "b/1"]);
+  });
   it("stops before exceeding the token budget", () => {
     const big = "x".repeat(4000); // ~1000 tokens each
     expect(pickGuidelines([[hit("a/1", 0.9, big), hit("a/2", 0.9, big), hit("a/3", 0.9, big)]])).toHaveLength(2);

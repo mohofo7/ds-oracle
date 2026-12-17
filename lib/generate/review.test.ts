@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ChatProvider, ChatRequest } from "../providers/types";
 import { isMechanical } from "../validate/problems";
-import { MAX_FINDINGS, reviewCode } from "./review";
+import { MAX_FINDINGS, MAX_MESSAGE, reviewCode } from "./review";
 
 const chunk = (id: string) => ({ id, source: "builtin" as const, page: "p", heading: "h", text: "t", url: "" });
 const active = { builtin: [chunk("builtin/ux-a"), chunk("builtin/ux-b")], retrieved: [] };
@@ -32,6 +32,18 @@ it("pasted guidelines are citable as 'pasted'", async () => {
   const { chat } = fake(() => ({ findings: [{ guideline: "pasted", message: "m" }] }));
   const r = await reviewCode("code", "req", { builtin: [], retrieved: [], pasted: "rule" }, chat);
   expect(r.problems).toHaveLength(1);
+});
+
+it("pasted text is fenced in the review prompt, even with backticks inside", async () => {
+  const { chat, seen } = fake(() => ({ findings: [] }));
+  await reviewCode("c", "r", { builtin: [], retrieved: [], pasted: "rule ```x``` end" }, chat);
+  expect(seen[0].system).toContain("````\nrule ```x``` end\n````");
+});
+
+it("caps each finding message so repair feedback stays small", async () => {
+  const { chat } = fake(() => ({ findings: [{ guideline: "builtin/ux-a", message: "m".repeat(1000) }] }));
+  const r = await reviewCode("c", "r", active, chat);
+  expect(r.problems[0].message).toHaveLength("builtin/ux-a: ".length + MAX_MESSAGE);
 });
 
 it("no active guidelines: no call", async () => {

@@ -7,6 +7,7 @@ import type { Catalog, Tokens } from "../lib/catalog";
 import { generate, repairFeedback, revise, type GenerateDeps } from "../lib/generate/pipeline";
 import { reviewCode } from "../lib/generate/review";
 import type { GuidelineSettings } from "../lib/guidelines/retrieve";
+import type { UsedGuideline } from "../lib/guidelines/types";
 import { selectGuidelines, type ActiveGuidelines } from "../lib/server/guidelines";
 import { uxLint } from "../lib/validate/ux-lint";
 import type { Plan } from "../lib/generate/prompts";
@@ -70,11 +71,11 @@ export async function generateWithRepairs(
   maxRetries: number,
   attempts: Attempt[] = [],
   review?: Review,
-): Promise<{ plan: Plan; attempts: Attempt[]; usage: { input: number; output: number }; guidelines: { id: string; source: string; page: string; heading: string; url: string }[] }> {
+): Promise<{ plan: Plan; attempts: Attempt[]; usage: { input: number; output: number }; guidelines: UsedGuideline[] }> {
   const usage = { input: 0, output: 0 };
   let plan: Plan | undefined;
   let code = "";
-  let used: { id: string; source: string; page: string; heading: string; url: string }[] = [];
+  let used: UsedGuideline[] = [];
   for await (const ev of generate(prompt, deps)) {
     if (ev.type === "plan") plan = ev.plan;
     if (ev.type === "context") used = ev.guidelines;

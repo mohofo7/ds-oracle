@@ -8,9 +8,9 @@ const TEXT_INPUTS: Record<LibraryId, string[]> = {
   shadcn: ["Input", "Textarea"],
   mantine: ["TextInput", "Textarea", "PasswordInput", "NumberInput", "Select", "NativeSelect", "Autocomplete"],
 };
-/** Ancestors that are already a confirmation step. */
 /** Ancestors that label an input they wrap. */
 const LABEL_CONTEXT = /^(FormItem|FormControl|Label|Field|FieldContent)$/;
+/** Ancestors that are already a confirmation step. */
 const CONFIRM_CONTEXT = /^(AlertDialog\w*|Dialog\w*|Modal|Drawer)$/;
 
 /** UX lint rules (ids match guidelines/builtin.md): one primary action, confirm destructive actions, no placeholder-only labels. */

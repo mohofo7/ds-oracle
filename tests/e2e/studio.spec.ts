@@ -106,6 +106,12 @@ test("guidelines: the review feeds the repair loop, the panel lists what was use
   await expect(chat).toContainText("Problems per attempt: 2 → 0 → 0 (guidelines: 0 → 1 → 0)");
   await expect(page.getByRole("region", { name: "Components and guidelines used" })).toContainText("Built-in rules");
 
+  // A follow-up turn keeps the built-in entry in the panel.
+  await page.getByLabel("Ask for a change").fill("Make the heading shorter");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v2", { timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "Components and guidelines used" })).toContainText("Built-in rules");
+
   await page.getByRole("button", { name: "Guidelines" }).click();
   await expect(page.getByLabel("Built-in rules")).toBeChecked();
   await expect(page.getByLabel("IBM Carbon")).not.toBeChecked();

@@ -137,6 +137,7 @@ async function guidelines(embed: boolean) {
   const customDir = path.resolve("guidelines/custom");
   const custom = fs.existsSync(customDir) ? customChunks(listFiles(customDir, /\.md$/)) : [];
   if (custom.length) sources.push(["custom", custom]);
+  else fs.rmSync(path.join(DATA, "custom"), { recursive: true, force: true }); // deleted custom guidelines must stop being used
 
   const provider = embed ? createEmbeddingProvider(loadEmbedConfig()) : undefined;
   for (const [source, chunks] of sources) {
