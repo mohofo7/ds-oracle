@@ -218,8 +218,8 @@ guidelines the order is: pasted > repo custom > built-in > corpora.
   success. Findings from `ux` and `guidelines` go through the same repair loop, but are counted apart and don't
   make a result fail. The studio shows `2 → 0 → 0 (guidelines: 0 → 1 → 0)`.
 
-The studio's Guidelines menu has the switches for built-in rules, Carbon, GOV.UK and Primer, the number of
-repo custom files, and the pasted-text box; "Components and guidelines used" lists what shaped a result, with
+The studio's Guidelines menu has the switches for built-in rules, Carbon, GOV.UK and Primer, and the
+pasted-text box (repo custom guidelines are always used); "Components and guidelines used" lists what shaped a result, with
 links to the docs.
 
 ## Live preview
@@ -302,7 +302,7 @@ runtime for query embeddings (under 100 MB), and the embedding model downloads t
    - `CHAT_PROVIDER=anthropic`, `CHAT_MODEL=<model id>`, and `CHAT_API_KEY` as a **Sensitive** variable.
    - `ACCESS_CODE` (Sensitive) if you want live generation for people you give the code to. Leave it out for a
      gallery-only site: then the deployment makes no model calls at all, and `CHAT_*` can stay unset.
-   - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`, unchanged).
+   - `RATE_LIMIT_PER_10_MIN` and `RATE_LIMIT_PER_DAY` (defaults 40 and 1000 requests to `/api/generate`).
      A turn makes up to 7 model calls: the first draft, up to 3 repairs and a guideline review after each of the
      first 3 attempts. Each review counts as a request.
 3. **Cap the key**: create a separate API key for the deployment in a workspace of its own in the Claude
