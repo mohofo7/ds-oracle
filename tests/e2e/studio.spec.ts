@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("prompt streams code, the repair loop fixes it, and the sandboxed preview renders it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
@@ -46,7 +46,7 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
 });
 
 test("the model switcher sends the chosen provider", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Model").selectOption({ label: "openai-compat:mock2" });
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
@@ -56,7 +56,7 @@ test("the model switcher sends the chosen provider", async ({ page }) => {
 });
 
 test("Mantine: the library switcher loads Mantine's preview and repairs Mantine code", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Library").selectOption({ label: "Mantine" });
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
@@ -76,7 +76,7 @@ test("Mantine: the library switcher loads Mantine's preview and repairs Mantine 
 });
 
 test("live generation needs the access code", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toHaveText("Wrong or missing access code.");
@@ -96,7 +96,7 @@ test("the gallery replays saved runs without a model: plan, attempts and live pr
 });
 
 test("guidelines: the review feeds the repair loop, the panel lists what was used, and the menu persists", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();
@@ -129,7 +129,7 @@ test("guidelines: a failed review call never fails the turn", async ({ page }) =
     if ((route.request().postDataJSON() as { review?: unknown }).review) return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' });
     return route.continue();
   });
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("A profile card with a name field");
   await page.getByRole("button", { name: "Generate" }).click();

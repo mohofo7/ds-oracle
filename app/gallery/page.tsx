@@ -12,7 +12,7 @@ export default function GalleryPage() {
     <main className="flex h-dvh flex-col">
       <header className="flex items-baseline gap-4 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
         <h1 className="font-semibold">Design System Oracle · Gallery</h1>
-        <Link href="/" className="text-sm underline underline-offset-4">
+        <Link href="/studio" className="text-sm underline underline-offset-4">
           Studio
         </Link>
         <Link href="/search" className="text-sm underline underline-offset-4">

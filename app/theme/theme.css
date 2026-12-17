@@ -1,0 +1,149 @@
+/* Copied from github.com/mohofo7/design-theme@a711f2b. Update by copying theme.css, fonts.css and fonts/ again. */
+/*
+ * Poster theme for Tailwind CSS v4.
+ * Usage, in your main CSS file:
+ *   @import "tailwindcss";
+ *   @import "design-theme/theme.css";
+ * Pick a project color with data-accent on <html> (or any element):
+ *   <html data-accent="ember">
+ * The rules behind every value live in GUIDE.md.
+ */
+
+@import "./fonts.css";
+
+@theme {
+  --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  /* Paper and ink never change between projects. */
+  --color-paper: #f4f4f0;
+  --color-ink: #0b0b0f;
+  --color-well: #16161d;
+  --color-ink-dim: #b7b7c2;
+
+  /* The one accent field. Default is ultramarine; [data-accent] swaps it. */
+  --color-accent: #1d24d6;
+  --color-accent-deep: #10147e;
+  --color-accent-text: #1d24d6;
+  --color-on-accent: #ffffff;
+  --color-on-accent-dim: #c9cbff;
+
+  /* Type: huge, heavy and tight for display; label is small caps-style. */
+  --text-display: clamp(3.5rem, 8.4vw, 8.5rem);
+  --text-display--line-height: 0.86;
+  --text-display--letter-spacing: -0.04em;
+  --text-display--font-weight: 900;
+  --text-headline: clamp(2.5rem, 6vw, 5.5rem);
+  --text-headline--line-height: 0.92;
+  --text-headline--letter-spacing: -0.04em;
+  --text-headline--font-weight: 900;
+  --text-title: clamp(1.25rem, 2.2vw, 1.75rem);
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 800;
+  --text-figure: clamp(1.25rem, 2.2vw, 2rem);
+  --text-figure--line-height: 1.1;
+  --text-figure--font-weight: 700;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.5;
+  --text-label--letter-spacing: 0.06em;
+  --text-label--font-weight: 800;
+
+  --ease-poster: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Accent set. Every pair below passes WCAG AA (4.5:1) for body text. */
+[data-accent="ultra"] {
+  --color-accent: #1d24d6; --color-accent-deep: #10147e; --color-accent-text: #1d24d6;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #c9cbff;
+}
+[data-accent="ember"] {
+  --color-accent: #c8102e; --color-accent-deep: #7d0a1c; --color-accent-text: #c8102e;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #ffe2e6;
+}
+[data-accent="forest"] {
+  --color-accent: #0b6b3a; --color-accent-deep: #063f22; --color-accent-text: #0b6b3a;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #bfe8cf;
+}
+[data-accent="violet"] {
+  --color-accent: #5b1fd1; --color-accent-deep: #330f7d; --color-accent-text: #5b1fd1;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #dccfff;
+}
+[data-accent="teal"] {
+  --color-accent: #006c75; --color-accent-deep: #003f45; --color-accent-text: #006c75;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #bdeaee;
+}
+/* Signal is the one light accent: ink text on it, and a darker shade for text on paper. */
+[data-accent="signal"] {
+  --color-accent: #ff5a1f; --color-accent-deep: #e04a12; --color-accent-text: #b3360a;
+  --color-on-accent: #0b0b0f; --color-on-accent-dim: #3a1406;
+  --lattice-line: rgb(11 11 15 / 0.1);
+}
+
+@layer base {
+  :root { --lattice-line: rgb(255 255 255 / 0.09); }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    font-size: 18px;
+    line-height: 1.5;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { @apply bg-accent text-on-accent; }
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+  .field :focus-visible { outline-color: var(--color-on-accent); }
+  h1, h2, h3 { text-wrap: balance; }
+  h1, h2 { word-spacing: 0.12em; }
+  a { text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
+  code, pre, kbd, td { font-variant-numeric: tabular-nums; }
+}
+
+/* The 8px block lattice. Put it on an accent field: class="field bg-lattice". */
+@utility bg-lattice {
+  background-image:
+    repeating-linear-gradient(90deg, var(--lattice-line) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(0deg, var(--lattice-line) 0 1px, transparent 1px 8px);
+}
+
+@layer components {
+  /* Accent field: a whole block of the page in the project color. */
+  .field { @apply bg-accent text-on-accent; }
+
+  /* Small uppercase label for kickers, table heads and tags. */
+  .label { @apply text-label uppercase; }
+
+  /* Full-width call to action: ink bar that flips to paper on hover. */
+  .btn-action {
+    @apply flex items-center justify-between gap-4 bg-ink p-6 text-title text-paper no-underline;
+    transition: background-color 0.4s var(--ease-poster), color 0.4s var(--ease-poster);
+  }
+  .btn-action:hover { @apply bg-paper text-ink; }
+
+  /* Compact button. On paper it is accent; inside a .field it inverts. */
+  .btn {
+    @apply inline-flex items-center gap-2 bg-accent px-4 py-2 font-bold text-on-accent cursor-pointer;
+    font-size: 0.9375rem;
+    transition: background-color 0.35s var(--ease-poster);
+  }
+  .btn:hover { @apply bg-accent-deep; }
+  .field .btn { @apply bg-on-accent text-accent; }
+  .field .btn:hover { @apply bg-paper; }
+
+  .tag { @apply inline-block bg-ink px-2 py-1 text-label uppercase text-paper; }
+  .tag-inverse { @apply bg-on-accent text-accent; }
+
+  /* Light box for a value inside a field. */
+  .well { @apply bg-white p-3 font-mono text-ink; font-size: 0.875rem; }
+
+  /* Command block on the ink ground. */
+  .cmd { @apply overflow-x-auto bg-well p-6 font-mono text-paper; font-size: 0.9375rem; line-height: 1.7; }
+
+  /* Big numbered steps. Put it on an <ol>. */
+  .steps { @apply grid list-none border-t-2 border-ink p-0; counter-reset: step; }
+  .steps > li { @apply pt-4 pr-6; counter-increment: step; }
+  .steps > li::before {
+    @apply mb-4 block text-accent-text;
+    content: counter(step);
+    font: 900 4rem/1 var(--font-sans);
+    letter-spacing: -0.04em;
+  }
+}

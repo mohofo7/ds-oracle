@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("studio walkthrough", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" }); // Next's dev badge
   await pause(800);
