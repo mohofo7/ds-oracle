@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { ChatImage, ImageMediaType } from "../providers/types";
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const satisfies readonly ImageMediaType[];
-/** Base64 characters; the browser shrinks images well below this (Vercel caps bodies at ~4.5 MB). */
-export const MAX_IMAGE_CHARS = 5_000_000;
+/** Base64 characters (~3 MB of image), under Vercel's ~4.5 MB body cap so oversize gets our 400, not a 413. */
+export const MAX_IMAGE_CHARS = 4_000_000;
 
 export const ImageSchema: z.ZodType<ChatImage> = z.object({
   mediaType: z.enum(IMAGE_TYPES),

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
 import { prepareImage } from "@/lib/client/image";
-import { IMAGE_TYPES } from "@/lib/generate/image";
+import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
 import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
@@ -121,6 +121,10 @@ export function Studio() {
   // The screenshot this UI is rebuilt from: sent with the first request and every revision, cleared by New.
   const [image, setImage] = useState<{ img: ChatImage; url: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Every thumbnail URL of this UI; chat turns may still show an earlier one, so all are revoked together.
+  const imageUrls = useRef<string[]>([]);
+  const revokeImages = () => imageUrls.current.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  useEffect(() => revokeImages, []);
   const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const checkId = useRef(0);
 
@@ -173,21 +177,19 @@ export function Studio() {
   }
 
   async function attach(file: File | undefined) {
-    if (!file || plan) return;
+    if (!file || plan || busy) return;
     try {
       const img = await prepareImage(file);
-      if (image) URL.revokeObjectURL(image.url);
-      setImage({ img, url: URL.createObjectURL(file) });
+      const url = URL.createObjectURL(file);
+      imageUrls.current.push(url);
+      setImage({ img, url });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
   }
 
-  function removeImage() {
-    if (image) URL.revokeObjectURL(image.url);
-    setImage(null);
-  }
+  const removeImage = () => setImage(null);
 
   const canSend = (text: string) => text.trim().length >= 3 || (!plan && !!image);
 
@@ -214,7 +216,7 @@ export function Studio() {
         const r = await callGenerate({ prompt: instruction, ...body, image: img }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         p = r.plan ?? null;
-        req = instruction;
+        req = instruction || IMAGE_ONLY_REQUEST; // review calls carry no image, so they need the text
         c = r.code;
         setPlan(p);
         setRequest(req);
@@ -288,7 +290,8 @@ export function Studio() {
     setMentions([]);
     setSelecting(false);
     setError(null);
-    removeImage();
+    setImage(null);
+    revokeImages();
   }
 
   async function copy() {

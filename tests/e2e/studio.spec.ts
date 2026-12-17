@@ -146,6 +146,10 @@ test("image: attach shows a thumbnail, an image-only request generates, revision
   page.on("request", (r) => {
     if (r.url().endsWith("/api/generate")) bodies.push(r.postDataJSON());
   });
+  const reviewStatus: number[] = [];
+  page.on("response", (r) => {
+    if (r.url().endsWith("/api/generate") && (r.request().postDataJSON() as { review?: unknown }).review) reviewStatus.push(r.status());
+  });
   await page.goto("/");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("");
@@ -167,6 +171,9 @@ test("image: attach shows a thumbnail, an image-only request generates, revision
   expect(model.length).toBeGreaterThanOrEqual(3); // generate, a repair, the follow-up
   for (const b of model) expect(b.image?.mediaType).toBe("image/png");
   for (const b of bodies.filter((b) => b.review)) expect(b.image).toBeUndefined();
+  // An image-only request still gets its guideline review (the review sends text, not the image).
+  expect(reviewStatus.length).toBeGreaterThan(0);
+  expect(reviewStatus.every((s) => s === 200)).toBe(true);
 
   await page.getByRole("button", { name: "New" }).click();
   await expect(page.getByAltText("Attached image")).toHaveCount(0);

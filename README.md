@@ -197,7 +197,7 @@ and the selected library rebuilds that screen. Text is optional with an image; w
   fails with "The model `<id>` couldn't read the image. Pick a provider with a vision model." and the server's
   own message.
 - **Limits and privacy**: PNG, JPEG, WebP or GIF, up to 20 MB. The browser scales the long edge to 1568 px and
-  re-encodes larger files as JPEG before upload; the API accepts up to 5 M base64 characters. Images are not
+  re-encodes larger files as JPEG before upload; the API accepts up to 4 M base64 characters (about 3 MB). Images are not
   stored or logged.
 - API: `image: { mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: "<base64>" }`.
 
