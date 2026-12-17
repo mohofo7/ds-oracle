@@ -117,3 +117,18 @@ test("guidelines: the review feeds the repair loop, the panel lists what was use
   await expect(page.getByLabel("Your guidelines")).toHaveValue("Buttons say what they do.");
   await expect(page.getByText("Repo guidelines are always used.")).toBeVisible();
 });
+
+test("guidelines: a failed review call never fails the turn", async ({ page }) => {
+  await page.route("**/api/generate", (route) => {
+    if ((route.request().postDataJSON() as { review?: unknown }).review) return route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' });
+    return route.continue();
+  });
+  await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("No problems found.", { timeout: 60_000 });
+  await expect(chat.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v1");
+});

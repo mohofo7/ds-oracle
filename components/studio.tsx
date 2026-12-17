@@ -124,16 +124,21 @@ export function Studio() {
   const checkId = useRef(0);
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(GUIDELINES_KEY) ?? "null") as Partial<GuidelineSettings> | null;
+      // sessionStorage is only readable after mount (SSR renders the defaults).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (saved) setSettings({ builtin: saved.builtin ?? true, sources: (saved.sources ?? []).filter((s) => CORPUS_IDS.includes(s)), custom: String(saved.custom ?? "").slice(0, MAX_CUSTOM) });
+    } catch {}
+  }, []);
+
+  useEffect(() => {
     void fetch("/api/providers")
       .then((r) => r.json() as Promise<{ providers?: string[]; access?: "open" | "code" | "off" }>)
       .then((d) => {
         setProviders(d.providers ?? []);
         setAccess(d.access ?? "open");
         setAccessCode(sessionStorage.getItem("dso-access-code") ?? "");
-        try {
-          const saved = JSON.parse(sessionStorage.getItem(GUIDELINES_KEY) ?? "null") as Partial<GuidelineSettings> | null;
-          if (saved) setSettings({ builtin: saved.builtin ?? true, sources: (saved.sources ?? []).filter((s) => CORPUS_IDS.includes(s)), custom: String(saved.custom ?? "").slice(0, MAX_CUSTOM) });
-        } catch {}
       })
       .catch(() => setProviders([]));
   }, []);
@@ -208,9 +213,11 @@ export function Studio() {
         // Review only clean code, and never on the last attempt: its findings could not be repaired.
         if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
           setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
-          const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c } }, accessCode, setCode);
-          found = [...found, ...review.problems];
-          setProblems(found);
+          try {
+            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c } }, accessCode, setCode);
+            found = [...found, ...review.problems];
+            setProblems(found);
+          } catch {} // a failed review means no findings, never a failed turn
         }
         attempts.push(found.filter(isMechanical).length);
         guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
