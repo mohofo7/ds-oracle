@@ -4,7 +4,9 @@ import { GuidelineSettingsSchema, PlanSchema } from "@/lib/generate/prompts";
 import { generate, revise, type GenerateDeps } from "@/lib/generate/pipeline";
 import { getChatProvider } from "@/lib/providers";
 import { IndexMismatchError } from "@/lib/retrieve";
-import { selectGuidelines } from "@/lib/server/guidelines";
+import type { Problem } from "@/lib/validate/problems";
+import { reviewCode } from "@/lib/generate/review";
+import { hasAnyGuidelines, selectGuidelines } from "@/lib/server/guidelines";
 import { DEFAULT_GUIDELINES } from "@/lib/guidelines/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
 import { LIBRARY_IDS } from "@/lib/libraries";
@@ -24,6 +26,8 @@ const Body = z.object({
       feedback: z.string().trim().min(1).max(8000),
     })
     .optional(),
+  /** Review code against the active guidelines instead of generating; streams one `review` event. */
+  review: z.object({ plan: PlanSchema, code: z.string().max(60_000) }).optional(),
   /** Which guideline sources to apply; pasted text is `custom` (never logged). */
   guidelines: GuidelineSettingsSchema.optional(),
 });
@@ -42,8 +46,9 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) } }." }, { status: 400 });
-  const { prompt, provider, library, revise: rev, guidelines: settings } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) } }." }, { status: 400 });
+  const { prompt, provider, library, revise: rev, review: rv, guidelines: settings } = parsed.data;
+  if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
   let deps: GenerateDeps;
   try {
@@ -57,7 +62,17 @@ export async function POST(request: Request) {
     throw e;
   }
 
-  const events = rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps) : generate(prompt, deps);
+  async function* reviewEvents(): AsyncGenerator<unknown> {
+    let r = { problems: [] as Problem[], usage: { inputTokens: 0, outputTokens: 0 } };
+    try {
+      const active = await deps.guidelines!(prompt, rv!.plan);
+      if (hasAnyGuidelines(active)) r = await reviewCode(rv!.code, prompt, active, deps.chat);
+    } catch (e) {
+      console.error("[review]", e instanceof Error ? e.message : e); // a failed review never fails the turn
+    }
+    yield { type: "review", problems: r.problems, usage: r.usage };
+  }
+  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps) : generate(prompt, deps);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {

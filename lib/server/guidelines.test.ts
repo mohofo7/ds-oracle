@@ -74,6 +74,12 @@ describe("selectGuidelines", () => {
   });
 });
 
+it("non-array builtin.json yields no built-in chunks", async () => {
+  const dir = mk({ "builtin.json": {} });
+  const r = await selectGuidelines("r", plan, catalog, { builtin: true, sources: [] }, {}, { dir, provider });
+  expect(r.builtin).toEqual([]);
+});
+
 it("hasAnyGuidelines", () => {
   expect(hasAnyGuidelines({ builtin: [], retrieved: [] })).toBe(false);
   expect(hasAnyGuidelines({ builtin: [], retrieved: [], pasted: "x" })).toBe(true);

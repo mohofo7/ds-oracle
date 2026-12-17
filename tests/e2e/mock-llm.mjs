@@ -85,10 +85,17 @@ http
         return res.end(JSON.stringify({ data: b.input.map((t, index) => ({ index, embedding: vec(t) })) }));
       }
       const structured = Boolean(b.response_format);
+      if (b.response_format?.json_schema?.name === "guideline_review") {
+        const reviewed = b.messages?.at(-1)?.content ?? "";
+        const findings = reviewed.includes(">Save<") ? [{ guideline: "builtin/ux-button-verb", line: 1, message: "Button text should say what it does" }] : [];
+        res.setHeader("content-type", "application/json");
+        return res.end(JSON.stringify({ id: "c", object: "chat.completion", created: 0, model: b.model, choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify({ findings }) } }], usage }));
+      }
       const last = b.messages?.at(-1)?.content ?? "";
       // A scoped follow-up gets exactly what it asked for; anything else gets the draft until repaired.
       const mantine = (b.messages?.[0]?.content ?? "").includes("Mantine");
       let code = last.includes("Validation found") ? (mantine ? MANTINE_CODE : CODE) : mantine ? MANTINE_DRAFT : DRAFT;
+      if (last.includes("Validation found") && last.includes("ux-button-verb")) code = code.replace(">Save<", ">Save profile<");
       if (/Change only these elements[\s\S]*@Button:\d+[\s\S]*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
       // Lets a test see which configured model answered.
       if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);

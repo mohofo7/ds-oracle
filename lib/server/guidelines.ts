@@ -53,7 +53,10 @@ export async function selectGuidelines(
   const dir = deps.dir ?? guidelineDataDir();
   let builtin: GuidelineChunk[] = [];
   if (settings.builtin) {
-    try { builtin = readJson<GuidelineChunk[]>(path.join(dir, "builtin.json")) ?? []; }
+    try {
+      const raw = readJson<unknown>(path.join(dir, "builtin.json"));
+      builtin = Array.isArray(raw) ? (raw as GuidelineChunk[]) : [];
+    }
     catch (e) { warnOnce("builtin", (e as Error).message, dir); }
   }
   const pasted = settings.custom?.trim() || undefined;
