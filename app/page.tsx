@@ -16,6 +16,20 @@ const EXAMPLES = [
   { prompt: "Analytics dashboard with KPI cards and a revenue line graph over the last 12 months", shadcn: ["card", "chart"], mantine: ["card", "stat"] },
 ];
 
+// The "settings-danger-zone" request from eval/queries.json; the plan uses its expected components.
+const TURN = {
+  prompt: "Settings page with a profile form and a danger zone to delete the account",
+  plan: [
+    { part: "Profile form", components: ["card", "input", "label", "button"] },
+    { part: "Danger zone", components: ["card", "alert-dialog", "button"] },
+  ],
+  attempts: [
+    { name: "Draft", problems: 3 },
+    { name: "Repair 1", problems: 1 },
+    { name: "Repair 2", problems: 0 },
+  ],
+};
+
 const USES = [
   { title: "Prototype in your library", body: "Turn a sentence into a screen built from shadcn/ui or Mantine, not a mock that someone has to rebuild." },
   { title: "Stay on-system", body: "Only components from the catalog, only design tokens. Raw colors and bare HTML fail the lint." },
@@ -54,38 +68,76 @@ export default function Landing() {
       </header>
 
       <main>
-        <section className="grid border-b-2 border-ink lg:min-h-[calc(100svh-66px)] lg:grid-cols-12">
-          <div className="flex flex-col justify-between gap-12 px-6 py-10 lg:col-span-5 lg:px-8 lg:py-12">
-            <div className="flex flex-col gap-6">
-              <p className="label">Design System Oracle</p>
-              <h1 className="text-display">Say it. Ship it on‑system.</h1>
-              <p className="max-w-[34ch] text-xl leading-snug">
+        <section className="grid grid-cols-1 border-b-2 border-ink lg:min-h-[calc(100svh-66px)] lg:grid-cols-12">
+          <div className="flex min-w-0 flex-col justify-between gap-12 px-6 py-12 lg:col-span-5 lg:px-8 lg:py-16">
+            <div className="flex flex-col gap-8">
+              <p className="label m-0">Design System Oracle</p>
+              <h1 className="m-0 text-display leading-[0.92] lg:text-[clamp(3.5rem,5.4vw,7rem)] xl:text-[clamp(4.5rem,6vw,8rem)]">
+                Say it.<br />
+                Ship it<br />
+                on&#8209;system.
+              </h1>
+              <p className="m-0 max-w-[36ch] text-xl leading-normal">
                 Describe a screen in plain language. Get TSX that uses only your component library, checked and repaired until it passes.
               </p>
             </div>
-            <Link href="/studio" className="btn-action">Open the studio</Link>
+            <div className="flex flex-col gap-4">
+              <Link href="/studio" className="btn-action">Open the studio</Link>
+              <Link href="/gallery" className="text-[0.9375rem] font-bold">Or browse saved runs in the gallery</Link>
+            </div>
           </div>
-          <figure className="field bg-lattice m-0 flex flex-col justify-center gap-6 px-6 py-10 lg:col-span-7 lg:px-10 lg:py-12">
-            <div className="border-2 border-on-accent bg-ink">
-              {/* eslint-disable-next-line @next/next/no-img-element -- animated GIF, no resizing wanted */}
-              <img src="/demo.gif" width={960} height={573} alt="The studio: a request becomes a plan, code, problem counts per attempt and a live preview" className="block h-auto w-full" />
+
+          {/* One turn of the pipeline, drawn from an eval request */}
+          <figure className="field bg-lattice m-0 flex min-w-0 flex-col justify-center gap-6 px-6 py-12 lg:col-span-7 lg:px-12 lg:py-16">
+            <p className="label m-0 text-on-accent-dim">One turn, start to finish</p>
+            <div className="bg-white p-6 text-ink">
+              <p className="label m-0 mb-2 text-accent-text">Request</p>
+              <p className="m-0 text-title">&ldquo;{TURN.prompt}&rdquo;</p>
+            </div>
+            <div className="grid gap-[2px] border-2 border-on-accent bg-on-accent sm:grid-cols-2">
+              <div className="flex flex-col gap-4 bg-accent p-6">
+                <p className="label m-0 text-on-accent-dim">Plan · shadcn/ui</p>
+                {TURN.plan.map((part) => (
+                  <div key={part.part} className="flex flex-col gap-2">
+                    <p className="m-0 font-bold">{part.part}</p>
+                    <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                      {part.components.map((c) => (
+                        <li key={c} className="tag tag-inverse font-mono normal-case tracking-normal">{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-col gap-4 bg-accent p-6">
+                <p className="label m-0 text-on-accent-dim">Problems per attempt</p>
+                <ol className="m-0 flex list-none flex-col p-0">
+                  {TURN.attempts.map((a, i) => (
+                    <li key={a.name} className="flex items-baseline justify-between gap-4 border-b-2 border-on-accent py-2 last:border-b-0">
+                      <span className="text-[0.9375rem]">{a.name}</span>
+                      <span className={`font-mono text-figure ${i === TURN.attempts.length - 1 ? "bg-on-accent px-2 text-accent" : ""}`}>{a.problems}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="m-0 text-[0.875rem] text-on-accent-dim">Type check, lint, render and axe all pass at zero.</p>
+              </div>
             </div>
             <figcaption className="text-[0.9375rem] text-on-accent-dim">
-              <b className="text-on-accent">Generate, repair, click to edit.</b> Recorded against a fake model server, so the UI is a fixed example. The flow and the checks are real.
+              <b className="text-on-accent">Illustrated with a request from the eval set.</b> The plan uses the components the eval expects for it.
             </figcaption>
           </figure>
         </section>
 
         <section className="field border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
-            <h2 className="text-headline lg:col-span-7">What it&rsquo;s for</h2>
+            <h2 className="m-0 text-headline lg:col-span-7">What it&rsquo;s for</h2>
             <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
               Generated UI is only useful if your team can keep it. The oracle writes code your design system already owns.
             </p>
           </div>
-          <ul className="m-0 grid list-none border-y-2 border-on-accent p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {USES.map((u) => (
-              <li key={u.title} className="flex flex-col gap-2 border-on-accent px-4 pt-4 pb-6 not-last:border-b-2 sm:border-b-0 sm:not-last:border-r-2">
+          <ul className="m-0 grid list-none border-t-2 border-on-accent p-0 sm:grid-cols-2 lg:grid-cols-4">
+            {USES.map((u, i) => (
+              <li key={u.title} className="flex flex-col gap-3 border-b-2 border-on-accent py-6 sm:pr-6 sm:even:pl-6 lg:border-b-0 lg:pl-6 lg:first:pl-0 lg:not-last:border-r-2 sm:odd:border-r-2 lg:odd:border-r-2">
+                <span className="font-mono text-[0.875rem] text-on-accent-dim">0{i + 1}</span>
                 <h3 className="m-0 text-title">{u.title}</h3>
                 <p className="m-0 text-[0.9375rem] text-on-accent-dim">{u.body}</p>
               </li>
@@ -95,33 +147,46 @@ export default function Landing() {
 
         <section id="examples" className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
-            <h2 className="text-headline lg:col-span-7">Ask for a screen</h2>
+            <h2 className="m-0 text-headline lg:col-span-7">Ask for a screen</h2>
             <p className="m-0 max-w-[46ch] lg:col-span-5">
-              Six of the twenty requests the eval runs on, with the components each one should come back with in each library.
+              Six of the twenty requests the eval runs on, and the components each one should come back with in each library.
             </p>
           </div>
-          <div className="hidden border-b-2 border-ink lg:grid lg:grid-cols-12 lg:gap-8">
-            <p className="label m-0 py-3 lg:col-span-6">Request</p>
-            <p className="label m-0 py-3 lg:col-span-3">shadcn/ui</p>
-            <p className="label m-0 py-3 lg:col-span-3">Mantine</p>
-          </div>
-          <ul className="m-0 list-none border-t-2 border-ink p-0 lg:border-t-0">
-            {EXAMPLES.map((e) => (
-              <li key={e.prompt} className="grid gap-2 border-b-2 border-ink py-4 lg:grid-cols-12 lg:gap-8">
-                <p className="m-0 text-lg font-semibold leading-snug lg:col-span-6">&ldquo;{e.prompt}&rdquo;</p>
-                <p className="m-0 font-mono text-[0.875rem] text-accent-text lg:col-span-3">
-                  <span className="label mr-2 font-sans text-ink lg:hidden">shadcn/ui</span>
-                  {e.shadcn.join(" · ")}
-                </p>
-                <p className="m-0 font-mono text-[0.875rem] text-accent-text lg:col-span-3">
-                  <span className="label mr-2 font-sans text-ink lg:hidden">Mantine</span>
-                  {e.mantine.join(" · ")}
-                </p>
+          <ul className="m-0 grid list-none gap-[2px] border-2 border-ink bg-ink p-0 md:grid-cols-2 lg:grid-cols-3">
+            {EXAMPLES.map((e, i) => (
+              <li key={e.prompt} className="flex flex-col gap-6 bg-paper p-6">
+                <span className="font-mono text-[0.875rem] text-accent-text">{String(i + 1).padStart(2, "0")}</span>
+                <p className="m-0 text-title">&ldquo;{e.prompt}&rdquo;</p>
+                <dl className="m-0 mt-auto flex flex-col gap-3">
+                  {(["shadcn", "mantine"] as const).map((lib) => (
+                    <div key={lib} className="flex flex-col gap-2">
+                      <dt className="label">{lib === "shadcn" ? "shadcn/ui" : "Mantine"}</dt>
+                      <dd className="m-0 flex flex-wrap gap-1">
+                        {e[lib].map((c) => (
+                          <span key={c} className="border-2 border-ink px-2 py-0.5 font-mono text-[0.8125rem]">{c}</span>
+                        ))}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </li>
             ))}
           </ul>
-          <p className="mt-8 mb-0 text-[0.9375rem]">
-            See full saved runs, with every attempt and its problems, in the <Link href="/gallery" className="font-bold">gallery</Link>.
+        </section>
+
+        <section className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+          <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
+            <h2 className="m-0 text-headline lg:col-span-7">See it run</h2>
+            <p className="m-0 max-w-[46ch] lg:col-span-5">
+              Generate, repair, click an element to edit it, switch to dark mode and mobile, restore a version. Recorded against a fake model server, so the UI is a fixed example. The flow and the checks are real.
+            </p>
+          </div>
+          <div className="border-2 border-ink">
+            {/* eslint-disable-next-line @next/next/no-img-element -- animated GIF, no resizing wanted */}
+            <img src="/demo.gif" width={960} height={573} alt="The studio: a request becomes a plan, code, problem counts per attempt and a live preview" className="block h-auto w-full" loading="lazy" />
+          </div>
+          <p className="mt-6 mb-0 text-[0.9375rem]">
+            Saved runs with every attempt and its problems are in the <Link href="/gallery" className="font-bold">gallery</Link>.
           </p>
         </section>
 
