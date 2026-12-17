@@ -42,6 +42,40 @@ describe("ux-confirm-destructive", () => {
   });
 });
 
+describe("ux-confirm-destructive negatives", () => {
+  const fl = (c: string, lib: LibraryId = "shadcn") => rule(wrap(c), lib, "ux-confirm-destructive").length;
+  it("accepts handlers that open a confirm step", () => {
+    expect(fl(`<Button variant="destructive" onClick={() => { openX(); }}>D</Button>`)).toBe(0);
+    expect(fl(`<Button variant="destructive" onClick={() => setConfirmOpen(true)}>D</Button>`)).toBe(0);
+    expect(fl(`<Button variant="destructive" onClick={() => setDeleteTarget(item)}>D</Button>`)).toBe(0);
+    expect(fl(`<Button color="red" onClick={() => modals.openConfirmModal({})}>D</Button>`, "mantine")).toBe(0);
+    expect(fl(`<Button color="red" onClick={handlers.open}>D</Button>`, "mantine")).toBe(0);
+  });
+  it("still flags direct destructive calls", () => {
+    expect(fl(`<Button variant="destructive" onClick={() => deleteAccount()}>D</Button>`)).toBe(1);
+    expect(fl(`<Button variant="destructive" onClick={() => { deleteAccount(); }}>D</Button>`)).toBe(1);
+  });
+});
+
+describe("ux-one-primary minor", () => {
+  it("ignores red and icon buttons", () => {
+    expect(rule(wrap(`<Group><Button>A</Button><Button color="red">B</Button></Group>`), "mantine", "ux-one-primary")).toHaveLength(0);
+    expect(rule(wrap(`<div><Button>A</Button><Button size="icon">B</Button></div>`), "shadcn", "ux-one-primary")).toHaveLength(0);
+  });
+});
+
+describe("ux-placeholder-label negatives", () => {
+  const pl = (c: string) => rule(wrap(c), "shadcn", "ux-placeholder-label").length;
+  it("accepts wrapped and expression-id labels", () => {
+    expect(pl(`<FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder="e" /></FormControl></FormItem>`)).toBe(0);
+    expect(pl(`<Label>Email <Input placeholder="e" /></Label>`)).toBe(0);
+    expect(pl(`<div><Label htmlFor={id}>Email</Label><Input id={id} placeholder="e" /></div>`)).toBe(0);
+  });
+  it("still flags a mismatched id", () => {
+    expect(pl(`<div><Label htmlFor="a">A</Label><Input id="b" placeholder="e" /></div>`)).toBe(1);
+  });
+});
+
 describe("ux-placeholder-label", () => {
   it("flags placeholder-only inputs", () => {
     expect(rule(wrap(`<Input placeholder="Email" />`), "shadcn", "ux-placeholder-label")).toHaveLength(1);
