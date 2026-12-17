@@ -1,4 +1,4 @@
-/* Copied from github.com/mohofo7/design-theme@a711f2b. Update by copying theme.css, fonts.css and fonts/ again. */
+/* Copied from github.com/mohofo7/design-theme (main + px-page, max-w-page). Update by copying theme.css, fonts.css and fonts/ again. */
 /*
  * Poster theme for Tailwind CSS v4.
  * Usage, in your main CSS file:
@@ -50,6 +50,9 @@
   --text-label--font-weight: 800;
 
   --ease-poster: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Content never gets wider than this, so big screens get margins, not bigger pages. max-w-page */
+  --container-page: 90rem;
 }
 
 /* Accent set. Every pair below passes WCAG AA (4.5:1) for body text. */
@@ -73,6 +76,11 @@
   --color-accent: #006c75; --color-accent-deep: #003f45; --color-accent-text: #006c75;
   --color-on-accent: #ffffff; --color-on-accent-dim: #bdeaee;
 }
+/* Clay is the warm accent: terracotta, softer than ember. */
+[data-accent="clay"] {
+  --color-accent: #a8431f; --color-accent-deep: #6b2812; --color-accent-text: #a8431f;
+  --color-on-accent: #ffffff; --color-on-accent-dim: #ffd9c4;
+}
 /* Signal is the one light accent: ink text on it, and a darker shade for text on paper. */
 [data-accent="signal"] {
   --color-accent: #ff5a1f; --color-accent-deep: #e04a12; --color-accent-text: #b3360a;
@@ -95,6 +103,13 @@
   h1, h2 { word-spacing: 0.12em; }
   a { text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
   code, pre, kbd, td { font-variant-numeric: tabular-nums; }
+}
+
+/* Section padding that keeps content inside --container-page while the background runs edge to edge.
+   Use instead of px-6 lg:px-8 on a full-width section, header or footer. */
+@utility px-page {
+  padding-inline: 1.5rem;
+  @media (width >= 64rem) { padding-inline: max(2rem, calc((100% - var(--container-page)) / 2 + 2rem)); }
 }
 
 /* The 8px block lattice. Put it on an accent field: class="field bg-lattice". */
