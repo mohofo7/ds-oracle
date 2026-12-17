@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "providers:check": "node --env-file-if-exists=.env --import tsx scripts/providers-check.ts",
-    "vendor": "bash scripts/vendor.sh && bash scripts/vendor-mantine.sh",
+    "vendor": "bash scripts/vendor.sh && bash scripts/vendor-mantine.sh && bash scripts/vendor-guidelines.sh",
     "ingest": "node --env-file-if-exists=.env --import tsx scripts/ingest.ts",
     "gallery": "node --env-file-if-exists=.env --import tsx scripts/gallery.ts",
     "eval:retrieval": "node --env-file-if-exists=.env --import tsx eval/retrieval.ts",

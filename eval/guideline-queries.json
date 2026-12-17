@@ -1,0 +1,14 @@
+[
+  { "id": "delete-confirm", "query": "Settings page with a delete account button that asks the user to confirm", "expected": { "carbon": ["modal", "dialog-pattern"], "primer": ["dialog"], "govuk": ["warning-text"] } },
+  { "id": "login", "query": "Login screen with email and password fields, a remember me option and a sign in button", "expected": { "carbon": ["login-pattern"], "govuk": ["passwords", "text-input"], "primer": ["text-input"] } },
+  { "id": "signup-form-errors", "query": "Sign up form that shows validation errors for each field and a summary at the top", "expected": { "carbon": ["forms-pattern"], "govuk": ["error-summary", "error-message", "validation"], "primer": ["form-control"] } },
+  { "id": "users-table", "query": "Users table with sorting, filtering and pagination", "expected": { "carbon": ["data-table", "pagination"], "govuk": ["table", "pagination"], "primer": ["data-table", "pagination"] } },
+  { "id": "empty-state", "query": "Empty state for a project list with no projects yet and a create button", "expected": { "carbon": ["empty-states-pattern"], "primer": ["empty-states", "blankslate"] } },
+  { "id": "toast", "query": "Show a success notification after saving settings", "expected": { "carbon": ["notification", "notification-pattern"], "govuk": ["notification-banner"], "primer": ["banner", "notification-messaging"] } },
+  { "id": "tabs", "query": "Dashboard with tabs for overview, activity and settings", "expected": { "carbon": ["tabs"], "govuk": ["tabs"], "primer": ["underline-nav", "tab-nav"] } },
+  { "id": "date-input", "query": "Form asking for a date of birth", "expected": { "carbon": ["date-picker"], "govuk": ["date-input", "dates"] } },
+  { "id": "loading", "query": "Loading state with skeletons while data is fetched", "expected": { "carbon": ["loading", "loading-pattern"], "primer": ["loading", "skeleton-box"] } },
+  { "id": "radio-choice", "query": "Ask the user to choose one of three plans with radio buttons", "expected": { "carbon": ["radio-button"], "govuk": ["radios"], "primer": ["radio-group", "radio"] } },
+  { "id": "breadcrumbs", "query": "Page with breadcrumbs to navigate back up the hierarchy", "expected": { "carbon": ["breadcrumb"], "govuk": ["breadcrumbs"], "primer": ["breadcrumbs"] } },
+  { "id": "accordion-faq", "query": "FAQ page with expandable questions and answers", "expected": { "carbon": ["accordion"], "govuk": ["accordion", "details"], "primer": ["details", "progressive-disclosure"] } }
+]

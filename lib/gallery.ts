@@ -1,3 +1,4 @@
+import type { UsedGuideline } from "./guidelines/types";
 import type { Plan } from "./generate/prompts";
 import type { LibraryId } from "./libraries";
 import type { Problem } from "./validate/problems";
@@ -13,6 +14,8 @@ export interface GalleryEntry {
   plan: Plan;
   /** The first draft, then each repair, with the problems validation found in it. */
   attempts: { code: string; problems: Problem[] }[];
+  /** Guideline setting (off, builtin, builtin+carbon, ...) and the guidelines the generator was given. Older entries have none. */
+  guidelines?: { label: string; used: UsedGuideline[] };
   tokens: { input: number; output: number };
   ms: number;
 }

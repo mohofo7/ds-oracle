@@ -1,8 +1,15 @@
+export type MechanicalSource = "typecheck" | "lint" | "axe" | "render";
+export type GuidelineProblemSource = "ux" | "guidelines";
 export interface Problem {
-  source: "typecheck" | "lint" | "axe" | "render";
+  source: MechanicalSource | GuidelineProblemSource;
   line?: number;
   message: string;
+  /** Guideline chunk id for findings from the review. */
+  guideline?: string;
 }
+
+/** Only mechanical problems decide success; guideline findings are advice. */
+export const isMechanical = (p: Problem) => p.source !== "ux" && p.source !== "guidelines";
 
 export interface RenderOutcome {
   ok: boolean;

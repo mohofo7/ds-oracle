@@ -5,21 +5,35 @@ import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
-import { formatProblems, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
+import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
+import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
 
 type Event =
   | { type: "plan"; plan: Plan; unknownCandidates: string[] }
-  | { type: "context"; components: string[] }
+  | { type: "context"; components: string[]; guidelines: UsedGuideline[] }
+  | { type: "review"; problems: Problem[] }
   | { type: "code"; delta: string }
   | { type: "done"; code: string; usage: { inputTokens: number; outputTokens: number } }
   | { type: "error"; message: string };
+
+interface GuidelineSettings {
+  builtin: boolean;
+  sources: CorpusId[];
+  /** Pasted by the user; kept in this tab only (sessionStorage). */
+  custom: string;
+}
+const DEFAULT_GUIDELINES: GuidelineSettings = { builtin: true, sources: [], custom: "" };
+const GUIDELINES_KEY = "dso-guidelines";
+const MAX_CUSTOM = 4000;
 
 interface Turn {
   role: "user" | "assistant";
   text: string;
   /** Problems found per attempt (assistant turns): [2, 0] means one repair fixed two problems. */
   attempts?: number[];
+  /** Guideline findings per attempt, counted apart from `attempts`. */
+  guidelineAttempts?: number[];
 }
 interface Version {
   id: number;
@@ -35,7 +49,7 @@ const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-bl
 const button = `rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 ${focusRing}`;
 const primary = `rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`;
 
-/** Stream one /api/generate call; returns the plan (first turn only) and the final code. */
+/** Stream one /api/generate call; returns the plan (first turn only), the final code, the guidelines the server used and, in review mode, the findings. */
 async function callGenerate(body: object, accessCode: string, onDelta: (text: string) => void) {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (accessCode) headers["x-access-code"] = accessCode;
@@ -45,6 +59,7 @@ async function callGenerate(body: object, accessCode: string, onDelta: (text: st
   let buf = "";
   let text = "";
   let plan: Plan | undefined;
+  let guidelines: UsedGuideline[] | undefined;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -54,9 +69,11 @@ async function callGenerate(body: object, accessCode: string, onDelta: (text: st
     for (const line of lines.filter(Boolean)) {
       const ev = JSON.parse(line) as Event;
       if (ev.type === "plan") plan = ev.plan;
+      else if (ev.type === "context") guidelines = ev.guidelines;
+      else if (ev.type === "review") return { plan, code: "", guidelines, problems: ev.problems };
       else if (ev.type === "code") onDelta((text += ev.delta));
       else if (ev.type === "error") throw new Error(ev.message);
-      else if (ev.type === "done") return { plan, code: ev.code };
+      else if (ev.type === "done") return { plan, code: ev.code, guidelines, problems: [] as Problem[] };
     }
   }
   throw new Error("The stream ended before the code was done.");
@@ -89,12 +106,24 @@ export function Studio() {
   const [code, setCode] = useState("");
   const [problems, setProblems] = useState<Problem[]>([]);
   const [used, setUsed] = useState<Analysis["used"]>([]);
+  const [usedGuidelines, setUsedGuidelines] = useState<UsedGuideline[]>([]);
+  const [settings, setSettings] = useState<GuidelineSettings>(DEFAULT_GUIDELINES);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [mentions, setMentions] = useState<Selection[]>([]);
   const [copied, setCopied] = useState(false);
   const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const checkId = useRef(0);
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(GUIDELINES_KEY) ?? "null") as Partial<GuidelineSettings> | null;
+      // sessionStorage is only readable after mount (SSR renders the defaults).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (saved) setSettings({ builtin: saved.builtin ?? true, sources: (saved.sources ?? []).filter((s) => CORPUS_IDS.includes(s)), custom: String(saved.custom ?? "").slice(0, MAX_CUSTOM) });
+    } catch {}
+  }, []);
 
   useEffect(() => {
     void fetch("/api/providers")
@@ -107,12 +136,19 @@ export function Studio() {
       .catch(() => setProviders([]));
   }, []);
 
+  function updateSettings(next: GuidelineSettings) {
+    setSettings(next);
+    sessionStorage.setItem(GUIDELINES_KEY, JSON.stringify(next));
+  }
+
+  const guidelineBody = () => ({ builtin: settings.builtin, sources: settings.sources, custom: settings.custom.trim() || undefined });
+
   /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
   async function check(c: string): Promise<Problem[] | null> {
     const id = ++checkId.current;
     let a: Analysis;
     try {
-      a = await analyze(c, library);
+      a = await analyze(c, library, { ux: settings.builtin });
     } catch {
       a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
@@ -143,34 +179,55 @@ export function Studio() {
       let p = plan;
       let req = request;
       let c: string;
+      let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
+      const body = { provider: provider || undefined, library, guidelines: guidelineBody() };
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
-        const r = await callGenerate({ prompt: instruction, provider: provider || undefined, library }, accessCode, setCode);
+        const r = await callGenerate({ prompt: instruction, ...body }, accessCode, setCode);
+        seen = r.guidelines ?? seen;
         p = r.plan ?? null;
         req = instruction;
         c = r.code;
         setPlan(p);
         setRequest(req);
       } else {
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code, feedback: scoped } }, accessCode, setCode)).code;
+        const r = await callGenerate({ prompt: req, ...body, revise: { plan: p, code, feedback: scoped } }, accessCode, setCode);
+        seen = r.guidelines ?? seen;
+        c = r.code;
       }
       setCode(c);
       // Validate, and feed problems back to the model until clean or out of retries.
       const attempts: number[] = [];
+      const guidelineAttempts: number[] = [];
+      const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
       for (let i = 0; ; i++) {
         setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
-        const found = (await check(c)) ?? [];
-        attempts.push(found.length);
+        let found = (await check(c)) ?? [];
+        // Review only clean code, and never on the last attempt: its findings could not be repaired.
+        if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
+          setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
+          try {
+            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c } }, accessCode, setCode);
+            found = [...found, ...review.problems];
+            setProblems(found);
+          } catch {} // a failed review means no findings, never a failed turn
+        }
+        attempts.push(found.filter(isMechanical).length);
+        guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
         if (!found.length || i >= MAX_RETRIES) break;
         setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        c = (await callGenerate({ prompt: req, provider: provider || undefined, library, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode)).code;
+        const r = await callGenerate({ prompt: req, ...body, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode);
+        seen = r.guidelines ?? seen;
+        c = r.code;
         setCode(c);
       }
+      setUsedGuidelines(seen);
       const left = attempts.at(-1)!;
+      const gLeft = guidelineAttempts.at(-1)!;
       const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
       setTurns((t) => [
         ...t,
-        { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}`, attempts },
+        { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
       ]);
       saveVersion(c, instruction.slice(0, 60));
     } catch (err) {
@@ -198,6 +255,7 @@ export function Studio() {
     setCode("");
     setProblems([]);
     setUsed([]);
+    setUsedGuidelines([]);
     setVersions([]);
     setMentions([]);
     setSelecting(false);
@@ -227,7 +285,7 @@ export function Studio() {
           {turns.map((t, i) => (
             <li key={i} className={t.role === "user" ? "self-end rounded-md bg-zinc-100 px-3 py-2 dark:bg-zinc-800" : "px-1"}>
               {t.text}
-              {t.attempts && t.attempts.length > 1 && <span className="block text-xs text-zinc-500">Problems per attempt: {t.attempts.join(" → ")}</span>}
+              {t.attempts && t.attempts.length > 1 && <span className="block text-xs text-zinc-500">Problems per attempt: {t.attempts.join(" → ")}{t.guidelineAttempts?.some(Boolean) && ` (guidelines: ${t.guidelineAttempts.join(" → ")})`}</span>}
             </li>
           ))}
           {busy && <li className="px-1 text-zinc-500">{busy}</li>}
@@ -317,6 +375,9 @@ export function Studio() {
                 ))}
               </select>
             </label>
+            <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={button}>
+              Guidelines
+            </button>
             {providers.length > 1 && (
               <label className="flex items-center gap-1 text-xs">
                 Model
@@ -330,10 +391,43 @@ export function Studio() {
               </label>
             )}
           </div>
+          {menuOpen && (
+            <div id="guidelines-menu" className="flex flex-col gap-1 rounded-md border border-zinc-300 p-2 text-xs dark:border-zinc-700">
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={settings.builtin} onChange={(e) => updateSettings({ ...settings, builtin: e.target.checked })} />
+                {SOURCE_LABELS.builtin}
+              </label>
+              {CORPUS_IDS.map((id) => (
+                <label key={id} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={settings.sources.includes(id)}
+                    onChange={(e) => updateSettings({ ...settings, sources: e.target.checked ? [...settings.sources, id] : settings.sources.filter((s) => s !== id) })}
+                  />
+                  {SOURCE_LABELS[id]}
+                </label>
+              ))}
+              <label htmlFor="guidelines-custom" className="mt-1 font-medium">
+                Your guidelines
+              </label>
+              <textarea
+                id="guidelines-custom"
+                value={settings.custom}
+                maxLength={MAX_CUSTOM}
+                rows={4}
+                onChange={(e) => updateSettings({ ...settings, custom: e.target.value })}
+                aria-describedby="guidelines-help"
+                className={`rounded-md border border-zinc-300 bg-transparent p-2 dark:border-zinc-700 ${focusRing}`}
+              />
+              <span id="guidelines-help" className="text-zinc-600 dark:text-zinc-400">
+                Up to {MAX_CUSTOM} characters, kept in this tab only. Repo guidelines are always used.
+              </span>
+            </div>
+          )}
         </form>
-        {used.length > 0 && (
-          <section aria-label="Components used" className="text-sm">
-            <h2 className="font-medium">Components used</h2>
+        {(used.length > 0 || usedGuidelines.length > 0) && (
+          <section aria-label="Components and guidelines used" className="text-sm">
+            <h2 className="font-medium">Components and guidelines used</h2>
             <ul className="mt-1 flex flex-col gap-1">
               {used.map((u) => (
                 <li key={u.name}>
@@ -348,6 +442,24 @@ export function Studio() {
                 </li>
               ))}
             </ul>
+            {groupBySource(usedGuidelines).map(([source, items]) => (
+              <div key={source} className="mt-2">
+                <h3 className="text-xs font-medium">{SOURCE_LABELS[source as keyof typeof SOURCE_LABELS]}</h3>
+                <ul className="flex flex-col gap-1">
+                  {items.map((g) => (
+                    <li key={g.id} className="text-xs">
+                      {g.url ? (
+                        <a href={g.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                          {g.page} — {g.heading}
+                        </a>
+                      ) : (
+                        `${g.page} — ${g.heading}`
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
         )}
         {versions.length > 0 && (
