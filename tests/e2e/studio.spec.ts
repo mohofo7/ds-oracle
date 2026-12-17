@@ -20,7 +20,7 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
   await expect(page.locator("iframe")).toHaveAttribute("sandbox", "allow-scripts");
 
   // Components panel links to the docs; history has the first version.
-  await expect(page.getByRole("region", { name: "Components used" }).getByRole("link", { name: "Button" })).toHaveAttribute("href", /ui\.shadcn\.com/);
+  await expect(page.getByRole("region", { name: "Components and guidelines used" }).getByRole("link", { name: "Button" })).toHaveAttribute("href", /ui\.shadcn\.com/);
   await expect(page.getByRole("region", { name: "History" })).toContainText("v1");
 
   await preview.getByRole("button", { name: "Light" }).click();
@@ -31,7 +31,7 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
   await expect(frame.getByText(/^Button · line \d+/)).toBeVisible();
   await chat.getByRole("button", { name: "Pick elements" }).click();
   await frame.getByRole("button", { name: "Save" }).click();
-  await expect(chat.getByRole("list", { name: "Mentioned components" })).toContainText(/@Button:\d+"Save"/);
+  await expect(chat.getByRole("list", { name: "Mentioned components" })).toContainText(/@Button:\d+"Save profile"/);
   await page.getByLabel("Ask for a change").fill("Rename it to Update");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(frame.getByRole("button", { name: "Update" })).toBeVisible({ timeout: 60_000 });
@@ -41,7 +41,7 @@ test("prompt streams code, the repair loop fixes it, and the sandboxed preview r
   await page.getByRole("button", { name: "Restore version 1" }).click();
   await expect(frame.getByRole("button", { name: "Save" })).toBeVisible();
   const editor = page.getByLabel("Generated code");
-  await editor.fill((await editor.inputValue()).replace(">Save<", ">Keep<"));
+  await editor.fill((await editor.inputValue()).replace(">Save profile<", ">Keep<"));
   await expect(frame.getByRole("button", { name: "Keep" })).toBeVisible();
 });
 
@@ -69,7 +69,7 @@ test("Mantine: the library switcher loads Mantine's preview and repairs Mantine 
   await expect(page.locator("iframe")).toHaveAttribute("src", /frame-mantine\.html$/);
   const csp = (await page.request.get("/preview/frame-mantine.html")).headers()["content-security-policy"];
   expect(csp).toContain("default-src 'none'");
-  await expect(page.getByRole("region", { name: "Components used" }).getByRole("link", { name: "TextInput" })).toHaveAttribute("href", "https://mantine.dev/core/text-input");
+  await expect(page.getByRole("region", { name: "Components and guidelines used" }).getByRole("link", { name: "TextInput" })).toHaveAttribute("href", "https://mantine.dev/core/text-input");
   // Dark mode reaches Mantine through its provider.
   await page.getByRole("region", { name: "Preview" }).getByRole("button", { name: "Light" }).click();
   await expect(frame.locator("html")).toHaveAttribute("data-mantine-color-scheme", "dark");
@@ -93,4 +93,27 @@ test("the gallery replays saved runs without a model: plan, attempts and live pr
   await page.getByRole("button", { name: /^Draft · \d+ problems$/ }).click();
   await expect(page.getByRole("region", { name: "Problems" })).toContainText("no-raw-color");
   await expect(frame.getByText("Unsaved")).toBeVisible();
+});
+
+test("guidelines: the review feeds the repair loop, the panel lists what was used, and the menu persists", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("No problems found.", { timeout: 60_000 });
+  // Mechanical counts first; the review flagged ">Save<" on attempt 1 and the repair fixed it.
+  await expect(chat).toContainText("Problems per attempt: 2 → 0 → 0 (guidelines: 0 → 1 → 0)");
+  await expect(page.getByRole("region", { name: "Components and guidelines used" })).toContainText("Built-in rules");
+
+  await page.getByRole("button", { name: "Guidelines" }).click();
+  await expect(page.getByLabel("Built-in rules")).toBeChecked();
+  await expect(page.getByLabel("IBM Carbon")).not.toBeChecked();
+  await page.getByLabel("IBM Carbon").check();
+  await page.getByLabel("Your guidelines").fill("Buttons say what they do.");
+  await page.getByRole("button", { name: "Guidelines" }).click(); // close
+  await page.getByRole("button", { name: "Guidelines" }).click(); // reopen
+  await expect(page.getByLabel("IBM Carbon")).toBeChecked();
+  await expect(page.getByLabel("Your guidelines")).toHaveValue("Buttons say what they do.");
+  await expect(page.getByText("Repo guidelines are always used.")).toBeVisible();
 });
