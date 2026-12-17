@@ -51,7 +51,11 @@ export async function selectGuidelines(
   opts: { includeCustom?: boolean } = {}, deps: GuidelineDeps = {},
 ): Promise<ActiveGuidelines> {
   const dir = deps.dir ?? guidelineDataDir();
-  const builtin = settings.builtin ? (readJson<GuidelineChunk[]>(path.join(dir, "builtin.json")) ?? []) : [];
+  let builtin: GuidelineChunk[] = [];
+  if (settings.builtin) {
+    try { builtin = readJson<GuidelineChunk[]>(path.join(dir, "builtin.json")) ?? []; }
+    catch (e) { warnOnce("builtin", (e as Error).message, dir); }
+  }
   const pasted = settings.custom?.trim() || undefined;
   const ids = [...(opts.includeCustom === false ? [] : ["custom"]), ...settings.sources];
   const sources = ids.flatMap((id) => { const s = loadSource(dir, id); return s ? [{ id, s }] : []; });

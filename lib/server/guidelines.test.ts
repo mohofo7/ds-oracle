@@ -61,6 +61,17 @@ describe("selectGuidelines", () => {
     const r = await selectGuidelines("r", plan, catalog, { builtin: false, sources: [], custom: "  hi " }, {}, { dir, provider });
     expect(r.pasted).toBe("hi");
   });
+
+  it("corrupt builtin.json warns once and yields no built-in chunks", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gl-"));
+    fs.writeFileSync(path.join(dir, "builtin.json"), "{not json");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let i = 0; i < 2; i++) {
+      const r = await selectGuidelines("r", plan, catalog, { builtin: true, sources: [] }, {}, { dir, provider });
+      expect(r.builtin).toEqual([]);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
 
 it("hasAnyGuidelines", () => {

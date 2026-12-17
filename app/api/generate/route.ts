@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { ConfigError } from "@/lib/config";
-import { PlanSchema } from "@/lib/generate/prompts";
-import { generate, revise } from "@/lib/generate/pipeline";
+import { GuidelineSettingsSchema, PlanSchema } from "@/lib/generate/prompts";
+import { generate, revise, type GenerateDeps } from "@/lib/generate/pipeline";
 import { getChatProvider } from "@/lib/providers";
 import { IndexMismatchError } from "@/lib/retrieve";
+import { selectGuidelines } from "@/lib/server/guidelines";
+import { DEFAULT_GUIDELINES } from "@/lib/guidelines/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
 import { LIBRARY_IDS } from "@/lib/libraries";
 import { checkAccess } from "@/lib/server/access";
@@ -22,6 +24,8 @@ const Body = z.object({
       feedback: z.string().trim().min(1).max(8000),
     })
     .optional(),
+  /** Which guideline sources to apply; pasted text is `custom` (never logged). */
+  guidelines: GuidelineSettingsSchema.optional(),
 });
 
 /**
@@ -38,12 +42,16 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback } }." }, { status: 400 });
-  const { prompt, provider, library, revise: rev } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars), provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) } }." }, { status: 400 });
+  const { prompt, provider, library, revise: rev, guidelines: settings } = parsed.data;
 
-  let deps;
+  let deps: GenerateDeps;
   try {
-    deps = { chat: getChatProvider(provider), ...getLibrary(library), search: searchHintsFor(library) };
+    const lib = getLibrary(library);
+    deps = {
+      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library),
+      guidelines: (r, p) => selectGuidelines(r, p, lib.catalog, settings ?? DEFAULT_GUIDELINES),
+    };
   } catch (e) {
     if (e instanceof ConfigError || e instanceof IndexMismatchError) return Response.json({ error: e.message }, { status: 500 });
     throw e;

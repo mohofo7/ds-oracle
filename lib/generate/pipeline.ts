@@ -1,4 +1,6 @@
 import type { Catalog, ComponentRecord, Tokens } from "../catalog";
+import type { GuidelineSource } from "../guidelines/types";
+import type { ActiveGuidelines } from "../server/guidelines";
 import { completeJson } from "../providers/structured";
 import type { ChatProvider, Usage } from "../providers/types";
 import { extractCode } from "./analyze";
@@ -6,7 +8,7 @@ import { generatorSystem, generatorUser, PlanSchema, plannerSystem, plannerUser,
 
 export type GenerateEvent =
   | { type: "plan"; plan: Plan; unknownCandidates: string[] }
-  | { type: "context"; components: string[] }
+  | { type: "context"; components: string[]; guidelines: { id: string; source: GuidelineSource; page: string; heading: string; url: string }[] }
   | { type: "code"; delta: string }
   | { type: "done"; code: string; usage: Usage; ms: { plan: number; generate: number } };
 
@@ -16,7 +18,12 @@ export interface GenerateDeps {
   tokens: Tokens;
   /** Optional semantic search; its top names are passed to the planner as hints. */
   search?: (query: string, k: number) => Promise<string[]>;
+  /** Guidelines for the generator prompt; a failure here means no guidelines, never a failed turn. */
+  guidelines?: (request: string, plan: Plan) => Promise<ActiveGuidelines>;
 }
+
+const activeGuidelines = (deps: GenerateDeps, request: string, plan: Plan): Promise<ActiveGuidelines | undefined> =>
+  deps.guidelines ? deps.guidelines(request, plan).catch(() => undefined) : Promise.resolve(undefined);
 
 /** Keep only catalog names in the plan; report the rest. */
 export function cleanPlan(plan: Plan, catalog: Catalog): { plan: Plan; unknown: string[] } {
@@ -56,12 +63,18 @@ export async function* generate(request: string, deps: GenerateDeps): AsyncGener
   yield { type: "plan", plan, unknownCandidates: unknown };
 
   const docs = contextFor(plan, deps.catalog);
-  yield { type: "context", components: docs.map((d) => d.name) };
+  const gl = await activeGuidelines(deps, request, plan);
+  const cited = gl ? [...gl.builtin, ...gl.retrieved] : [];
+  yield {
+    type: "context",
+    components: docs.map((d) => d.name),
+    guidelines: cited.map(({ id, source, page, heading, url }) => ({ id, source, page, heading, url })),
+  };
 
   const t1 = performance.now();
   let reply = "";
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
     messages: [{ role: "user", content: generatorUser(request, plan) }],
     maxTokens: 8000,
     temperature: 0.2,
@@ -89,11 +102,12 @@ export async function* revise(
 ): AsyncGenerator<ReviseEvent> {
   const { plan: clean } = cleanPlan(plan, deps.catalog);
   const docs = contextFor(clean, deps.catalog);
+  const gl = await activeGuidelines(deps, request, clean);
   const t0 = performance.now();
   let reply = "";
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
     messages: [
       { role: "user", content: generatorUser(request, clean) },
       { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },

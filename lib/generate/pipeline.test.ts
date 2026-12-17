@@ -42,7 +42,7 @@ it("generate plans, sends only planned components to the generator, streams code
   for await (const e of generate("a button", { chat, catalog, tokens, search: async () => ["button", "card"] })) events.push(e);
 
   expect(events.map((e) => e.type)).toEqual(["plan", "context", "code", "code", "code", "code", "done"]);
-  expect(events[1]).toEqual({ type: "context", components: ["button"] });
+  expect(events[1]).toEqual({ type: "context", components: ["button"], guidelines: [] });
   const done = events.at(-1) as Extract<GenerateEvent, { type: "done" }>;
   expect(done.code).toBe(code + "\n");
   expect(done.usage).toEqual({ inputTokens: 110, outputTokens: 55 });
@@ -74,4 +74,34 @@ it("revise sends the previous code and feedback, and streams the new file", asyn
   expect(msgs[2].content).toContain("- [lint] x");
   expect(seen[0].system).toContain("@/components/ui/card");
   expect(events.at(-1)).toMatchObject({ type: "done", code: "export default function B() { return null }\n" });
+});
+
+const gl = { builtin: [{ id: "builtin/ux-one-primary", source: "builtin" as const, page: "ux", heading: "One primary", text: "One primary action.", url: "u" }], retrieved: [] };
+const plan1 = { summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["button"] }] };
+
+it("generate and revise put guidelines in the generator prompt; context lists them", async () => {
+  const { chat, seen } = fakeChat(plan1, "x");
+  const calls: string[] = [];
+  const guidelines = async (r: string) => { calls.push(r); return gl; };
+  const events: GenerateEvent[] = [];
+  for await (const e of generate("a button", { chat, catalog, tokens, guidelines })) events.push(e);
+  expect(events[1]).toEqual({ type: "context", components: ["button"], guidelines: [{ id: "builtin/ux-one-primary", source: "builtin", page: "ux", heading: "One primary", url: "u" }] });
+  expect(seen[1].system).toContain("[builtin/ux-one-primary]");
+  for await (const e of revise("a button", plan1, "old", "fix", { chat, catalog, tokens, guidelines })) void e;
+  expect(seen[2].system).toContain("[builtin/ux-one-primary]");
+  expect(calls).toEqual(["a button", "a button"]);
+});
+
+it("no guidelines dep: context has empty guidelines and no section", async () => {
+  const { chat, seen } = fakeChat(plan1, "x");
+  const events: GenerateEvent[] = [];
+  for await (const e of generate("a button", { chat, catalog, tokens })) events.push(e);
+  expect(events[1]).toMatchObject({ type: "context", guidelines: [] });
+  expect(seen[1].system).not.toContain("Design guidelines");
+});
+
+it("a failing guidelines dep does not fail the turn", async () => {
+  const { chat, seen } = fakeChat(plan1, "x");
+  for await (const e of generate("a button", { chat, catalog, tokens, guidelines: async () => { throw new Error("boom"); } })) void e;
+  expect(seen[1].system).not.toContain("Design guidelines");
 });
