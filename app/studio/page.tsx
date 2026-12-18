@@ -9,7 +9,9 @@ export default function StudioPage() {
     <div className="poster flex h-dvh flex-col" data-accent="violet">
       <header className="flex items-center justify-between gap-6 border-b-2 border-ink bg-paper px-4 py-3">
         <h1 className="m-0 text-xl font-black whitespace-nowrap tracking-tight">
-          <Link href="/" className="no-underline">
+          <Link href="/" className="inline-flex items-center gap-3 no-underline">
+            {/* eslint-disable-next-line @next/next/no-img-element -- tiny SVG, nothing to optimize */}
+            <img src="/mark.svg" alt="" width={32} height={32} />
             ds-oracle
           </Link>
         </h1>
