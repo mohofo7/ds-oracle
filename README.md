@@ -14,7 +14,7 @@ generated UI is a fixed example; the flow and the checks are real.</sub>
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -174,11 +174,32 @@ them; the studio and `/search` have a library switcher.
    and the library's style rules, and writes one TSX file that default-exports a component, imports only
    those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider?, library?, guidelines? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`POST /api/generate { prompt, provider?, library?, guidelines?, image? }` streams NDJSON: `plan`, `context`, `code` deltas, then
 `done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
 asks the generator to update its previous code: the feedback is either a validation report (repair) or the
 user's follow-up instruction. With `review: { plan, code }` it makes one guideline-review call instead (see
 [Guidelines](#guidelines)).
+
+## Image input
+
+Attach a screenshot, mockup or sketch in the studio ("Attach image", or paste or drop it on the request box)
+and the selected library rebuilds that screen. Text is optional with an image; without text the request is
+"Rebuild the UI in the attached image."
+
+- **How close to the image**: the image decides what is on screen and where (layout, structure, hierarchy,
+  visible text). The library decides how it looks (components, tokens), so the screenshot's colors map to the
+  nearest tokens and are never copied as raw values. Where the image breaks an active guideline (an unlabeled
+  field, low contrast), the guideline wins. Photos and logos become placeholders built from library components.
+- **Where it goes**: the planner and the generator both get the image, and so does every revision of that UI
+  (repairs and follow-ups). The guideline review does not. "New" clears it.
+- **Models**: every current Claude model reads images. With `openai-compat` it depends on the model (for
+  example `llava` or `qwen2.5vl` on Ollama, `gpt-4o` and later on OpenAI). A model that can't read the image
+  fails with "The model `<id>` couldn't read the image. Pick a provider with a vision model." and the server's
+  own message.
+- **Limits and privacy**: PNG, JPEG, WebP or GIF, up to 20 MB. The browser scales the long edge to 1568 px and
+  re-encodes larger files as JPEG before upload; the API accepts up to 4 M base64 characters (about 3 MB). Images are not
+  stored or logged.
+- API: `image: { mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: "<base64>" }`.
 
 ## Guidelines
 
@@ -371,6 +392,10 @@ Results so far:
   environment this was built in had no model keys and could not download embeddings).
 - A corpus whose index is missing gives no guidance, with one server warning; run `pnpm vendor` and
   `pnpm ingest`.
+- Image input is not measured with real models yet: there is no image eval set, and the gallery has no
+  image runs. How well screenshots map to components is unverified.
+- An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error
+  can't be told apart from other errors reliably.
 - The rate limit is in memory per server instance (see [Deploy](#deploy)).
 - History lives in the page only; a reload starts fresh (no database, by design).
 - The `form` component has no Radix docs page upstream, so its record has no description.
@@ -386,6 +411,7 @@ Results so far:
 - Compare embedding providers (local, Voyage, Ollama) on recall@5 for both libraries.
 - A strict, shared rate limit (Vercel Firewall rule or a small KV store) for a public demo.
 - More Mantine packages (`@mantine/dates`, `@mantine/charts`) through the same ingestion path.
+- An image eval: screenshots of known screens with their expected components, scored like the text queries.
 - Enforce click-to-edit scope by diffing the model's reply against the selected element's line range.
 
 ## License

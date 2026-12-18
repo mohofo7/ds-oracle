@@ -109,3 +109,25 @@ it("a failing guidelines dep does not fail the turn", async () => {
   for await (const e of generate("a button", { chat, catalog, tokens, guidelines: async () => { throw new Error("boom"); } })) void e;
   expect(seen[1].system).not.toContain("Design guidelines");
 });
+
+const img = { mediaType: "image/png" as const, data: "AAAA" };
+
+it("generate with an image sends it to the planner and the generator; without one, neither", async () => {
+  const { chat, seen } = fakeChat(plan1, "x");
+  for await (const e of generate("a button", { chat, catalog, tokens }, img)) void e;
+  expect(seen[0].messages[0].images).toEqual([img]);
+  expect(seen[1].messages[0].images).toEqual([img]);
+  expect(seen[1].messages[0].content).toContain("attached image");
+  const plain = fakeChat(plan1, "x");
+  for await (const e of generate("a button", { chat: plain.chat, catalog, tokens })) void e;
+  expect(plain.seen[0].messages[0].images).toBeUndefined();
+  expect(plain.seen[1].messages[0].images).toBeUndefined();
+});
+
+it("revise with an image sends it on the first user message only", async () => {
+  const { chat, seen } = fakeChat({}, "x");
+  for await (const e of revise("a button", plan1, "old", "fix", { chat, catalog, tokens }, img)) void e;
+  expect(seen[0].messages[0].images).toEqual([img]);
+  expect(seen[0].messages[0].content).toContain("attached image");
+  expect(seen[0].messages[2].images).toBeUndefined();
+});

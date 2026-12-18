@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog, Tokens } from "../catalog";
 import type { GuidelineChunk } from "../guidelines/types";
-import { generatorSystem, GuidelineSettingsSchema, guidelinesSection } from "./prompts";
+import { generatorSystem, generatorUser, GuidelineSettingsSchema, guidelinesSection, plannerUser } from "./prompts";
 
 const catalog: Catalog = { library: "shadcn/ui", commit: "x", id: "shadcn", components: [] } as unknown as Catalog;
 const tokens: Tokens = { light: { "--primary": "x" }, dark: {} };
@@ -48,5 +48,17 @@ describe("GuidelineSettingsSchema", () => {
     expect(GuidelineSettingsSchema.parse({ custom: "  x " }).custom).toBe("x");
     expect(GuidelineSettingsSchema.safeParse({ custom: "x".repeat(4001) }).success).toBe(false);
     expect(GuidelineSettingsSchema.safeParse({ sources: ["nope"] }).success).toBe(false);
+  });
+});
+
+describe("image instruction", () => {
+  const plan = { summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["button"] }] };
+  it("is added to planner and generator messages only when there is an image", () => {
+    for (const t of [plannerUser("x", [], true), generatorUser("x", plan, true)]) {
+      expect(t).toContain("attached image");
+      expect(t).toContain("nearest tokens");
+    }
+    expect(plannerUser("x", [])).not.toContain("image");
+    expect(generatorUser("x", plan)).not.toContain("image");
   });
 });

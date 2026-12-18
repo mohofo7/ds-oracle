@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { analyze, type Analysis } from "@/lib/client/analysis";
+import { prepareImage } from "@/lib/client/image";
+import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
+import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
@@ -30,6 +33,8 @@ const MAX_CUSTOM = 4000;
 interface Turn {
   role: "user" | "assistant";
   text: string;
+  /** Object URL of the attached image (first user turn). */
+  image?: string;
   /** Problems found per attempt (assistant turns): [2, 0] means one repair fixed two problems. */
   attempts?: number[];
   /** Guideline findings per attempt, counted apart from `attempts`. */
@@ -113,6 +118,13 @@ export function Studio() {
   const [selecting, setSelecting] = useState(false);
   const [mentions, setMentions] = useState<Selection[]>([]);
   const [copied, setCopied] = useState(false);
+  // The screenshot this UI is rebuilt from: sent with the first request and every revision, cleared by New.
+  const [image, setImage] = useState<{ img: ChatImage; url: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // Every thumbnail URL of this UI; chat turns may still show an earlier one, so all are revoked together.
+  const imageUrls = useRef<string[]>([]);
+  const revokeImages = () => imageUrls.current.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  useEffect(() => revokeImages, []);
   const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const checkId = useRef(0);
 
@@ -164,13 +176,30 @@ export function Studio() {
     setVersions((v) => [...v, { id: v.length + 1, label, code: c }]);
   }
 
+  async function attach(file: File | undefined) {
+    if (!file || plan || busy) return;
+    try {
+      const img = await prepareImage(file);
+      const url = URL.createObjectURL(file);
+      imageUrls.current.push(url);
+      setImage({ img, url });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  const removeImage = () => setImage(null);
+
+  const canSend = (text: string) => text.trim().length >= 3 || (!plan && !!image);
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const instruction = input.trim();
-    if (instruction.length < 3 || busy) return;
+    if (!canSend(instruction) || busy) return;
     const first = !plan;
     const scoped = first ? instruction : followUp(instruction, mentions);
-    setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : instruction }]);
+    setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : instruction, image: first ? image?.url : undefined }]);
     setInput("");
     setError(null);
     setMentions([]);
@@ -181,17 +210,18 @@ export function Studio() {
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
       const body = { provider: provider || undefined, library, guidelines: guidelineBody() };
+      const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
-        const r = await callGenerate({ prompt: instruction, ...body }, accessCode, setCode);
+        const r = await callGenerate({ prompt: instruction, ...body, image: img }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         p = r.plan ?? null;
-        req = instruction;
+        req = instruction || IMAGE_ONLY_REQUEST; // review calls carry no image, so they need the text
         c = r.code;
         setPlan(p);
         setRequest(req);
       } else {
-        const r = await callGenerate({ prompt: req, ...body, revise: { plan: p, code, feedback: scoped } }, accessCode, setCode);
+        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code, feedback: scoped } }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         c = r.code;
       }
@@ -216,7 +246,7 @@ export function Studio() {
         guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
         if (!found.length || i >= MAX_RETRIES) break;
         setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        const r = await callGenerate({ prompt: req, ...body, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode);
+        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         c = r.code;
         setCode(c);
@@ -229,7 +259,7 @@ export function Studio() {
         ...t,
         { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
       ]);
-      saveVersion(c, instruction.slice(0, 60));
+      saveVersion(c, (instruction || "From image").slice(0, 60));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -260,6 +290,8 @@ export function Studio() {
     setMentions([]);
     setSelecting(false);
     setError(null);
+    setImage(null);
+    revokeImages();
   }
 
   async function copy() {
@@ -284,6 +316,8 @@ export function Studio() {
         <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto text-sm" aria-live="polite">
           {turns.map((t, i) => (
             <li key={i} className={t.role === "user" ? "self-end rounded-md bg-zinc-100 px-3 py-2 dark:bg-zinc-800" : "px-1"}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, next/image cannot load it */}
+              {t.image && <img src={t.image} alt="Attached image" className="mb-1 max-h-24 rounded border border-zinc-300 dark:border-zinc-700" />}
               {t.text}
               {t.attempts && t.attempts.length > 1 && <span className="block text-xs text-zinc-500">Problems per attempt: {t.attempts.join(" → ")}{t.guidelineAttempts?.some(Boolean) && ` (guidelines: ${t.guidelineAttempts.join(" → ")})`}</span>}
             </li>
@@ -343,18 +377,49 @@ export function Studio() {
               ))}
             </ul>
           )}
+          {image && !plan && (
+            <div className="flex items-start gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, next/image cannot load it */}
+              <img src={image.url} alt="Attached image" className="max-h-24 rounded border border-zinc-300 dark:border-zinc-700" />
+              <button type="button" onClick={removeImage} disabled={!!busy} className={button}>
+                Remove image
+              </button>
+            </div>
+          )}
           <textarea
             id="prompt"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.form?.requestSubmit()}
+            onPaste={(e) => {
+              const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+              if (file && !plan) {
+                e.preventDefault();
+                void attach(file);
+              }
+            }}
+            onDragOver={(e) => !plan && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+            onDrop={(e) => {
+              if (plan || !e.dataTransfer.files.length) return;
+              e.preventDefault();
+              void attach(e.dataTransfer.files[0]);
+            }}
+            placeholder={plan ? undefined : "Describe the UI, or attach, paste or drop a screenshot"}
             rows={3}
             className={`rounded-md border border-zinc-300 bg-transparent p-2 text-sm dark:border-zinc-700 ${focusRing}`}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={!!busy || access === "off" || input.trim().length < 3} className={primary}>
+            <button type="submit" disabled={!!busy || access === "off" || !canSend(input)} className={primary}>
               {plan ? "Send" : "Generate"}
             </button>
+            {!plan && (
+              <>
+                <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} className="sr-only" tabIndex={-1} aria-label="Image file" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
+                <button type="button" disabled={!!busy} onClick={() => fileInput.current?.click()} className={button}>
+                  {image ? "Replace image" : "Attach image"}
+                </button>
+              </>
+            )}
             {plan && (
               <button type="button" aria-pressed={selecting} disabled={!!busy} onClick={() => setSelecting(!selecting)} className={button}>
                 {selecting ? "Done picking" : "Pick elements"}

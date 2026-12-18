@@ -16,6 +16,8 @@ const KEY = "sk-test-key";
 
 interface Adapter {
   name: string;
+  /** The API's shape of a user message "hi" with one PNG "AAAA". */
+  imageContent: unknown;
   make(): ChatProvider;
   handlers(s: Script): Parameters<typeof server.use>;
   authHeader(h: Headers): string | null;
@@ -24,12 +26,14 @@ interface Adapter {
 const adapters: Adapter[] = [
   {
     name: "anthropic",
+    imageContent: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } }, { type: "text", text: "hi" }],
     make: () => createAnthropicChat({ model: "claude-test", apiKey: KEY }),
     handlers: (s) => anthropicHandlers(s),
     authHeader: (h) => h.get("x-api-key") ?? h.get("authorization")?.replace("Bearer ", "") ?? null,
   },
   {
     name: "openai-compat",
+    imageContent: [{ type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } }, { type: "text", text: "hi" }],
     make: () => createOpenAICompatChat({ model: "llama-test", baseURL: "http://llm.test/v1", apiKey: KEY }),
     handlers: (s) => openAIChatHandlers(s, "http://llm.test/v1"),
     authHeader: (h) => h.get("authorization")?.replace("Bearer ", "") ?? null,
@@ -100,6 +104,14 @@ describe.each(adapters)("ChatProvider contract: $name", (a) => {
     expect(s.seen).toHaveLength(2);
   });
 
+  it("sends images before the text, and plain string content without them", async () => {
+    await p.complete({ messages: [{ role: "user", content: "hi", images: [{ mediaType: "image/png", data: "AAAA" }] }], maxTokens: 50 });
+    await p.complete({ messages: [{ role: "user", content: "hi" }], maxTokens: 50 });
+    const msgs = (i: number) => s.seen[i].body.messages as { role: string; content: unknown }[];
+    expect(msgs(0).find((m) => m.role === "user")?.content).toEqual(a.imageContent);
+    expect(msgs(1).find((m) => m.role === "user")?.content).toBe("hi");
+  });
+
   it("rejects on HTTP errors without leaking the key", async () => {
     s.failWith = 401;
     const err = await p.complete({ messages: [{ role: "user", content: "hi" }], maxTokens: 50 }).catch((e: Error) => e);
@@ -121,5 +133,19 @@ describe("openai-compat structured fallback", () => {
     // Remembered: the next call skips the native attempt.
     await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
     expect(s.seen).toHaveLength(3);
+  });
+});
+
+describe("openai-compat with images", () => {
+  it("a 400 on an image request does not switch later requests off json_schema", async () => {
+    const s = newScript();
+    s.rejectImages = 400;
+    server.use(...openAIChatHandlers(s, "http://llm.test/v1"));
+    const p = createOpenAICompatChat({ model: "m", baseURL: "http://llm.test/v1" });
+    const img = [{ mediaType: "image/png" as const, data: "AAAA" }];
+    await expect(completeJson(p, { messages: [{ role: "user", content: "hi", images: img }], maxTokens: 50 }, Result)).rejects.toThrow();
+    const before = s.seen.length;
+    await completeJson(p, { messages: [{ role: "user", content: "hi" }], maxTokens: 50 }, Result);
+    expect((s.seen[before].body.response_format as { type: string }).type).toBe("json_schema");
   });
 });
