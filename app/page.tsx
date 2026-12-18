@@ -8,12 +8,12 @@ export const metadata: Metadata = {
 
 // Real requests from eval/queries.json, with the components each one should use.
 const EXAMPLES = [
-  { prompt: "Settings page with a profile form and a danger zone to delete the account", shadcn: ["card", "input", "label", "button", "alert-dialog"], mantine: ["card", "text-input", "button", "modal"] },
-  { prompt: "Login screen with email and password fields, a remember me option and a sign in button", shadcn: ["card", "input", "label", "checkbox", "button"], mantine: ["card", "text-input", "password-input", "checkbox", "button"] },
-  { prompt: "Pricing section with three plans, the middle one highlighted as most popular", shadcn: ["card", "badge", "button"], mantine: ["card", "badge", "button"] },
-  { prompt: "Admin list of users with their role, status and a row actions menu, plus paging at the bottom", shadcn: ["table", "badge", "dropdown-menu", "pagination"], mantine: ["table", "badge", "menu", "pagination"] },
-  { prompt: "Notification preferences where each channel can be turned on or off", shadcn: ["switch", "label", "card", "separator"], mantine: ["switch", "card", "divider"] },
-  { prompt: "Analytics dashboard with KPI cards and a revenue line graph over the last 12 months", shadcn: ["card", "chart"], mantine: ["card", "stat"] },
+  { wire: "settings", prompt: "Settings page with a profile form and a danger zone to delete the account", shadcn: ["card", "input", "label", "button", "alert-dialog"], mantine: ["card", "text-input", "button", "modal"] },
+  { wire: "login", prompt: "Login screen with email and password fields, a remember me option and a sign in button", shadcn: ["card", "input", "label", "checkbox", "button"], mantine: ["card", "text-input", "password-input", "checkbox", "button"] },
+  { wire: "pricing", prompt: "Pricing section with three plans, the middle one highlighted as most popular", shadcn: ["card", "badge", "button"], mantine: ["card", "badge", "button"] },
+  { wire: "table", prompt: "Admin list of users with their role, status and a row actions menu, plus paging at the bottom", shadcn: ["table", "badge", "dropdown-menu", "pagination"], mantine: ["table", "badge", "menu", "pagination"] },
+  { wire: "toggles", prompt: "Notification preferences where each channel can be turned on or off", shadcn: ["switch", "label", "card", "separator"], mantine: ["switch", "card", "divider"] },
+  { wire: "dashboard", prompt: "Analytics dashboard with KPI cards and a revenue line graph over the last 12 months", shadcn: ["card", "chart"], mantine: ["card", "stat"] },
 ];
 
 // The "settings-danger-zone" request from eval/queries.json; the plan uses its expected components.
@@ -113,6 +113,82 @@ function ShowField({ label, value }: { label: string; value: string }) {
   );
 }
 
+const RUN = ["Generate a screen from a request", "Watch the repair loop hit zero", "Click an element to edit it", "Switch to dark mode and mobile", "Restore an earlier version"];
+
+const WIRE_BOX = "flex aspect-[16/10] flex-col gap-1.5 border-2 border-ink bg-white p-3";
+const Bar = ({ w = "w-full", c = "bg-ink/15", h = "h-2" }: { w?: string; c?: string; h?: string }) => <span className={`block ${h} ${w} ${c}`} />;
+const Btn = ({ w = "w-16" }: { w?: string }) => <span className={`block h-4 ${w} bg-accent`} />;
+
+/** A block wireframe of an example request, drawn in theme colors. */
+function Wire({ kind }: { kind: string }) {
+  const box = (children: React.ReactNode) => <div className={WIRE_BOX} aria-hidden="true">{children}</div>;
+  switch (kind) {
+    case "settings":
+      return box(<>
+        <div className="flex flex-1 flex-col gap-1.5 border-2 border-ink/30 p-2"><Bar w="w-1/3" c="bg-ink" /><Bar h="h-3" c="border-2 border-ink/30" /><Bar h="h-3" c="border-2 border-ink/30" /><Btn /></div>
+        <div className="flex flex-col gap-1.5 border-2 border-accent p-2"><Bar w="w-1/4" c="bg-accent" /><span className="block h-4 w-20 bg-ink" /></div>
+      </>);
+    case "login":
+      return box(<div className="mx-auto flex w-1/2 flex-1 flex-col justify-center gap-1.5 border-2 border-ink/30 p-2"><Bar w="w-1/2" c="bg-ink" /><Bar h="h-3" c="border-2 border-ink/30" /><Bar h="h-3" c="border-2 border-ink/30" /><span className="flex items-center gap-1"><span className="size-2.5 border-2 border-ink" /><Bar w="w-1/3" /></span><Btn w="w-full" /></div>);
+    case "pricing":
+      return box(<div className="grid flex-1 grid-cols-3 gap-1.5">{[0, 1, 2].map((i) => (
+        <div key={i} className={`flex flex-col gap-1.5 p-2 ${i === 1 ? "border-2 border-accent" : "border-2 border-ink/30"}`}>{i === 1 && <span className="block h-2 w-8 bg-accent" />}<Bar w="w-1/2" c="bg-ink" /><Bar h="h-4" w="w-2/3" c="bg-ink/40" /><Bar /><Bar w="w-3/4" /><span className={`mt-auto block h-4 w-full ${i === 1 ? "bg-accent" : "border-2 border-ink"}`} /></div>
+      ))}</div>);
+    case "table":
+      return box(<>
+        <Bar c="bg-ink" h="h-3" />
+        {[0, 1, 2, 3].map((i) => (<span key={i} className="flex items-center gap-2 border-b-2 border-ink/15 pb-1"><Bar w="w-1/3" /><span className={`block h-2.5 w-8 ${i % 2 ? "bg-ink/40" : "bg-accent"}`} /><Bar w="w-1/5" /><span className="ml-auto font-mono text-[0.625rem] leading-none">&middot;&middot;&middot;</span></span>))}
+        <span className="mt-auto flex justify-center gap-1">{[0, 1, 2].map((i) => <span key={i} className={`block size-3 ${i === 0 ? "bg-ink" : "border-2 border-ink/40"}`} />)}</span>
+      </>);
+    case "toggles":
+      return box(<div className="flex flex-1 flex-col justify-center gap-2 border-2 border-ink/30 p-2">{[1, 0, 1, 0].map((on, i) => (
+        <span key={i} className="flex items-center justify-between gap-2"><Bar w="w-1/2" /><span className={`flex h-3.5 w-7 items-center p-0.5 ${on ? "justify-end bg-accent" : "bg-ink/25"}`}><span className="block size-2.5 bg-white" /></span></span>
+      ))}</div>);
+    default:
+      return box(<>
+        <div className="grid grid-cols-3 gap-1.5">{[0, 1, 2].map((i) => <div key={i} className="flex flex-col gap-1 border-2 border-ink/30 p-1.5"><Bar w="w-1/2" /><Bar h="h-3" w="w-2/3" c="bg-ink" /></div>)}</div>
+        <svg viewBox="0 0 120 40" preserveAspectRatio="none" className="min-h-0 w-full flex-1 border-2 border-ink/30 text-accent"><polyline points="0,34 11,30 22,32 33,24 44,26 55,18 66,20 77,12 88,15 99,8 110,10 120,4" fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" /></svg>
+      </>);
+  }
+}
+
+/** Small picture for each "What it's for" card. */
+function UseVisual({ i }: { i: number }) {
+  const box = "flex min-h-28 flex-col justify-center gap-2 border-2 border-ink bg-white p-3 font-mono text-[0.75rem]";
+  if (i === 0)
+    return (
+      <div className={box} aria-hidden="true">
+        <span className="border-2 border-ink px-2 py-1 font-sans text-[0.8125rem]">&ldquo;Login with remember me&rdquo;</span>
+        <span className="self-center text-accent-text">&darr;</span>
+        <span className="flex flex-wrap gap-1">{["Card", "Input", "Checkbox", "Button"].map((c) => <span key={c} className="bg-ink px-1.5 text-paper">&lt;{c}&gt;</span>)}</span>
+      </div>
+    );
+  if (i === 1)
+    return (
+      <div className={box} aria-hidden="true">
+        <span className="flex justify-between"><span className="line-through">bg-[#ff3b30]</span><span className="bg-accent px-1.5 text-on-accent">lint</span></span>
+        <span className="flex justify-between"><span className="line-through">&lt;div onClick&gt;</span><span className="bg-accent px-1.5 text-on-accent">lint</span></span>
+        <span className="flex justify-between"><span>bg-destructive</span><span className="border-2 border-ink px-1">ok</span></span>
+        <span className="flex justify-between"><span>&lt;Button&gt;</span><span className="border-2 border-ink px-1">ok</span></span>
+      </div>
+    );
+  if (i === 2)
+    return (
+      <div className={box} aria-hidden="true">
+        {["Built-in rules", "IBM Carbon", "GOV.UK", "GitHub Primer"].map((n, k) => (
+          <span key={n} className="flex items-center gap-2"><span className={`block size-3 ${k === 0 ? "bg-ink" : "bg-accent"}`} />{n}</span>
+        ))}
+      </div>
+    );
+  return (
+    <div className={`${box} flex-row flex-wrap content-center`} aria-hidden="true">
+      {["Claude", "OpenAI", "OpenRouter", "Groq", "Ollama", "LM Studio"].map((m, k) => (
+        <span key={m} className={k === 0 ? "bg-accent px-1.5 py-0.5 text-on-accent" : "border-2 border-ink px-1.5"}>{m}</span>
+      ))}
+    </div>
+  );
+}
+
 const FIGURES = [
   { term: "shadcn/ui components", value: "61" },
   { term: "Mantine components", value: "125" },
@@ -123,7 +199,7 @@ const FIGURES = [
 export default function Landing() {
   return (
     <div className="poster" data-accent="violet">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b-2 border-ink bg-paper px-6 py-4 lg:px-8">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b-2 border-ink bg-paper px-page py-4">
         <Link href="/" className="text-xl font-black tracking-tight no-underline">
           ds-oracle
         </Link>
@@ -136,11 +212,12 @@ export default function Landing() {
       </header>
 
       <main>
-        <section className="grid grid-cols-1 border-b-2 border-ink lg:min-h-[calc(100svh-66px)] lg:grid-cols-12">
+        <section className="border-b-2 border-ink">
+         <div className="mx-auto grid max-w-page grid-cols-1 lg:min-h-[min(calc(100svh-66px),56rem)] lg:grid-cols-12 min-[90rem]:border-x-2 min-[90rem]:border-ink">
           <div className="flex min-w-0 flex-col justify-between gap-12 px-6 py-12 lg:col-span-5 lg:px-8 lg:py-16">
             <div className="flex flex-col gap-8">
               <p className="label m-0">Design System Oracle</p>
-              <h1 className="m-0 text-display leading-[0.92] lg:text-[clamp(3.5rem,5.4vw,7rem)] xl:text-[clamp(4.5rem,6vw,8rem)]">
+              <h1 className="m-0 text-display leading-[0.92] lg:text-[clamp(3.5rem,5.4vw,7rem)] xl:text-[clamp(4.5rem,6vw,5.75rem)]">
                 Say it.<br />
                 Ship it<br />
                 on&#8209;system.
@@ -193,19 +270,20 @@ export default function Landing() {
               <b className="text-on-accent">Illustrated with a request from the eval set.</b> The plan uses the components the eval expects for it.
             </figcaption>
           </figure>
+         </div>
         </section>
 
-        <section className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+        <section className="border-b-2 border-ink px-page py-16 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">What it&rsquo;s for</h2>
             <p className="m-0 max-w-[46ch] lg:col-span-5">
               Generated UI is only useful if your team can keep it. The oracle writes code your design system already owns.
             </p>
           </div>
-          <ul className="m-0 grid list-none border-t-2 border-ink p-0 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="m-0 grid list-none grid-cols-1 gap-[2px] border-2 border-ink bg-ink p-0 md:grid-cols-2 lg:grid-cols-4">
             {USES.map((u, i) => (
-              <li key={u.title} className="flex flex-col gap-3 border-b-2 border-ink py-6 sm:pr-6 sm:even:pl-6 lg:border-b-0 lg:pl-6 lg:first:pl-0 lg:not-last:border-r-2 sm:odd:border-r-2 lg:odd:border-r-2">
-                <span className="font-mono text-[0.875rem] text-accent-text">0{i + 1}</span>
+              <li key={u.title} className="flex min-w-0 flex-col gap-4 bg-paper p-6">
+                <UseVisual i={i} />
                 <h3 className="m-0 text-title">{u.title}</h3>
                 <p className="m-0 text-[0.9375rem]">{u.body}</p>
               </li>
@@ -213,7 +291,7 @@ export default function Landing() {
           </ul>
         </section>
 
-        <section id="examples" className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+        <section id="examples" className="border-b-2 border-ink px-page py-16 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">Ask for a screen</h2>
             <p className="m-0 max-w-[46ch] lg:col-span-5">
@@ -223,8 +301,8 @@ export default function Landing() {
           <ul className="m-0 grid list-none gap-[2px] border-2 border-ink bg-ink p-0 md:grid-cols-2 lg:grid-cols-3">
             {EXAMPLES.map((e, i) => (
               <li key={e.prompt} className="flex flex-col gap-6 bg-paper p-6">
-                <span className="font-mono text-[0.875rem] text-accent-text">{String(i + 1).padStart(2, "0")}</span>
-                <p className="m-0 text-title">&ldquo;{e.prompt}&rdquo;</p>
+                <Wire kind={e.wire} />
+                <p className="m-0 text-title"><span className="mr-2 font-mono text-[0.875rem] text-accent-text">{String(i + 1).padStart(2, "0")}</span>&ldquo;{e.prompt}&rdquo;</p>
                 <dl className="m-0 mt-auto flex flex-col gap-3">
                   {(["shadcn", "mantine"] as const).map((lib) => (
                     <div key={lib} className="flex flex-col gap-2">
@@ -242,7 +320,7 @@ export default function Landing() {
           </ul>
         </section>
 
-        <section className="field border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+        <section className="field border-b-2 border-ink px-page py-16 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">What comes back</h2>
             <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
@@ -268,23 +346,27 @@ export default function Landing() {
           </p>
         </section>
 
-        <section className="border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
-          <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
-            <h2 className="m-0 text-headline lg:col-span-7">See it run</h2>
-            <p className="m-0 max-w-[46ch] lg:col-span-5">
-              Generate, repair, click an element to edit it, switch to dark mode and mobile, restore a version. Recorded against a fake model server, so the UI is a fixed example. The flow and the checks are real.
-            </p>
+        <section className="border-b-2 border-ink px-page py-16 lg:py-24">
+          <h2 className="m-0 mb-12 text-headline">See it run</h2>
+          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+            <div className="max-w-[960px] border-2 border-ink lg:col-span-8">
+              {/* eslint-disable-next-line @next/next/no-img-element -- animated GIF, no resizing wanted */}
+              <img src="/demo.gif" width={960} height={573} alt="The studio: a request becomes a plan, code, problem counts per attempt and a live preview" className="block h-auto w-full" loading="lazy" />
+            </div>
+            <div className="flex flex-col gap-6 lg:col-span-4">
+              <ol className="steps m-0 grid-cols-1">
+                {RUN.map((r) => (
+                  <li key={r} className="pb-4 text-base">{r}</li>
+                ))}
+              </ol>
+              <p className="m-0 text-[0.9375rem]">
+                Recorded against a fake model server, so the screen is a fixed example. The flow and the checks are real. Saved runs are in the <Link href="/gallery" className="font-bold">gallery</Link>.
+              </p>
+            </div>
           </div>
-          <div className="border-2 border-ink">
-            {/* eslint-disable-next-line @next/next/no-img-element -- animated GIF, no resizing wanted */}
-            <img src="/demo.gif" width={960} height={573} alt="The studio: a request becomes a plan, code, problem counts per attempt and a live preview" className="block h-auto w-full" loading="lazy" />
-          </div>
-          <p className="mt-6 mb-0 text-[0.9375rem]">
-            Saved runs with every attempt and its problems are in the <Link href="/gallery" className="font-bold">gallery</Link>.
-          </p>
         </section>
 
-        <section id="how" className="field bg-lattice border-b-2 border-ink px-6 py-16 lg:px-8 lg:py-24">
+        <section id="how" className="field bg-lattice border-b-2 border-ink px-page py-16 lg:py-24">
           <div className="mb-12 grid items-end gap-4 lg:grid-cols-12 lg:gap-8">
             <h2 className="m-0 text-headline lg:col-span-7">How it works</h2>
             <p className="m-0 max-w-[46ch] text-on-accent-dim lg:col-span-5">
@@ -359,7 +441,7 @@ export default function Landing() {
           </dl>
         </section>
 
-        <section className="bg-ink px-6 py-16 text-paper lg:px-8 lg:py-24">
+        <section className="bg-ink px-page py-16 text-paper lg:py-24">
           <h2 className="mb-12 text-headline">Run it locally</h2>
           <pre className="cmd m-0">{`pnpm install
 cp .env.example .env      # CHAT_PROVIDER, CHAT_MODEL, CHAT_API_KEY
@@ -371,7 +453,7 @@ pnpm dev                  # http://localhost:3000`}</pre>
         </section>
       </main>
 
-      <footer className="field flex flex-wrap justify-between gap-x-6 gap-y-2 px-6 py-6 font-bold lg:px-8">
+      <footer className="field flex flex-wrap justify-between gap-x-6 gap-y-2 px-page py-6 font-bold">
         <span>ds-oracle</span>
         <span>
           <Link href="/studio" className="no-underline hover:underline">Studio</Link> · <Link href="/gallery" className="no-underline hover:underline">Gallery</Link> · <Link href="/search" className="no-underline hover:underline">Search</Link>
