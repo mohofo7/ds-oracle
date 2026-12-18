@@ -200,7 +200,9 @@ export default function Landing() {
   return (
     <div className="poster" data-accent="violet">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b-2 border-ink bg-paper px-page py-4">
-        <Link href="/" className="text-xl font-black tracking-tight no-underline">
+        <Link href="/" className="inline-flex items-center gap-3 text-xl font-black tracking-tight no-underline">
+          {/* eslint-disable-next-line @next/next/no-img-element -- tiny SVG, nothing to optimize */}
+          <img src="/mark.svg" alt="" width={32} height={32} />
           ds-oracle
         </Link>
         <nav className="flex gap-6 text-[0.9375rem] font-semibold">
