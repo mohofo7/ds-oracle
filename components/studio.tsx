@@ -50,9 +50,15 @@ interface Version {
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
 
-const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
-const button = `rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 ${focusRing}`;
-const primary = `rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`;
+// Poster theme (app/theme): square corners, 2px ink rules, one accent. Focus rings come from the theme.
+const off = "disabled:cursor-not-allowed disabled:opacity-40";
+const button = `inline-flex cursor-pointer items-center gap-1.5 border-2 border-ink bg-paper px-2.5 py-1 text-[0.8125rem] font-bold text-ink transition-colors duration-200 hover:bg-ink hover:text-paper aria-pressed:bg-ink aria-pressed:text-paper disabled:hover:bg-paper disabled:hover:text-ink ${off}`;
+const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
+const field = "border-2 border-ink bg-white p-2.5 text-ink placeholder:text-ink/60 focus-visible:outline-offset-0";
+const select = `border-2 border-ink bg-white px-1.5 py-1 font-normal text-ink ${off}`;
+const checkbox = "size-4 accent-accent";
+/** Title bar of each studio column. */
+const bar = "flex min-h-12 flex-wrap items-center gap-2 border-b-2 border-ink px-4 py-2";
 
 /** Stream one /api/generate call; returns the plan (first turn only), the final code, the guidelines the server used and, in review mode, the findings. */
 async function callGenerate(body: object, accessCode: string, onDelta: (text: string) => void) {
@@ -311,196 +317,225 @@ export function Studio() {
   const unsaved = code && code !== versions.at(-1)?.code;
 
   return (
-    <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-4 xl:grid-cols-[minmax(280px,1fr)_minmax(320px,1.3fr)_minmax(360px,1.7fr)]">
-      <section aria-label="Chat" className="flex min-h-0 flex-col gap-3">
-        <ol className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto text-sm" aria-live="polite">
+    <div className="grid min-h-0 flex-1 gap-[2px] overflow-auto bg-ink xl:grid-cols-[minmax(300px,1fr)_minmax(320px,1.3fr)_minmax(360px,1.7fr)]">
+      <section aria-label="Chat" className="flex flex-col bg-paper xl:min-h-0 xl:overflow-y-auto">
+        <div className={bar}>
+          <h2 className="label m-0">Chat</h2>
+        </div>
+        <ol className="m-0 flex min-h-48 flex-1 list-none flex-col gap-3 p-4 xl:overflow-auto" aria-live="polite">
+          {turns.length === 0 && !busy && (
+            <li className="flex flex-col gap-2 text-ink/70">
+              <p className="m-0 text-title text-ink">Describe a screen.</p>
+              <p className="m-0 max-w-[44ch]">
+                It is planned, written with {LIBRARIES[library].title} components only, then checked and repaired until the problem count hits zero.
+              </p>
+            </li>
+          )}
           {turns.map((t, i) => (
-            <li key={i} className={t.role === "user" ? "self-end rounded-md bg-zinc-100 px-3 py-2 dark:bg-zinc-800" : "px-1"}>
+            <li key={i} className={t.role === "user" ? "max-w-[85%] self-end bg-ink px-3 py-2 text-paper" : "flex max-w-[95%] flex-col gap-1"}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, next/image cannot load it */}
-              {t.image && <img src={t.image} alt="Attached image" className="mb-1 max-h-24 rounded border border-zinc-300 dark:border-zinc-700" />}
+              {t.image && <img src={t.image} alt="Attached image" className="mb-2 block max-h-24 border-2 border-paper" />}
               {t.text}
-              {t.attempts && t.attempts.length > 1 && <span className="block text-xs text-zinc-500">Problems per attempt: {t.attempts.join(" → ")}{t.guidelineAttempts?.some(Boolean) && ` (guidelines: ${t.guidelineAttempts.join(" → ")})`}</span>}
+              {t.attempts && t.attempts.length > 1 && (
+                <span className="font-mono text-[0.75rem] text-ink/70">
+                  Problems per attempt: {t.attempts.join(" → ")}
+                  {t.guidelineAttempts?.some(Boolean) && ` (guidelines: ${t.guidelineAttempts.join(" → ")})`}
+                </span>
+              )}
             </li>
           ))}
-          {busy && <li className="px-1 text-zinc-500">{busy}</li>}
+          {busy && (
+            <li className="flex items-center gap-2 font-bold text-accent-text">
+              <span aria-hidden="true" className="block size-2.5 animate-pulse bg-accent motion-reduce:animate-none" />
+              {busy}
+            </li>
+          )}
         </ol>
-        {error && (
-          <p role="alert" className="rounded-md border border-red-300 p-2 text-sm text-red-800 dark:text-red-300">
-            {error}
-          </p>
-        )}
-        {access === "off" && (
-          <p className="rounded-md border border-zinc-300 p-3 text-sm dark:border-zinc-700">
-            Live generation is off on this site, so it makes no model calls.{" "}
-            <Link href="/gallery" className="underline underline-offset-4">
-              Browse saved generations
-            </Link>{" "}
-            to see the prompt, plan, repairs and live preview of real runs.
-          </p>
-        )}
-        {access === "code" && (
-          <p className="flex flex-col gap-1 text-sm">
-            <label htmlFor="access-code" className="font-medium">
-              Access code
+        <div className="flex flex-col gap-3 border-t-2 border-ink p-4">
+          {error && (
+            <p role="alert" className="m-0 border-2 border-danger bg-white p-3 text-danger">
+              {error}
+            </p>
+          )}
+          {access === "off" && (
+            <p className="m-0 border-2 border-ink bg-white p-3">
+              Live generation is off on this site, so it makes no model calls.{" "}
+              <Link href="/gallery" className="font-bold">
+                Browse saved generations
+              </Link>{" "}
+              to see the prompt, plan, repairs and live preview of real runs.
+            </p>
+          )}
+          {access === "code" && (
+            <p className="m-0 flex flex-col gap-1.5">
+              <label htmlFor="access-code" className="font-bold">
+                Access code
+              </label>
+              <input
+                id="access-code"
+                type="password"
+                autoComplete="off"
+                value={accessCode}
+                onChange={(e) => {
+                  setAccessCode(e.target.value);
+                  sessionStorage.setItem("dso-access-code", e.target.value);
+                }}
+                aria-describedby="access-code-help"
+                className={field}
+              />
+              <span id="access-code-help" className="text-[0.8125rem] text-ink/70">
+                Live generation needs a code from the owner. Without one, see the <Link href="/gallery" className="font-bold text-ink">gallery</Link>.
+              </span>
+            </p>
+          )}
+          <form onSubmit={send} className="flex flex-col gap-2">
+            <label htmlFor="prompt" className="font-bold">
+              {plan ? "Ask for a change" : "Describe the UI"}
             </label>
-            <input
-              id="access-code"
-              type="password"
-              autoComplete="off"
-              value={accessCode}
-              onChange={(e) => {
-                setAccessCode(e.target.value);
-                sessionStorage.setItem("dso-access-code", e.target.value);
-              }}
-              aria-describedby="access-code-help"
-              className={`rounded-md border border-zinc-300 bg-transparent p-2 dark:border-zinc-700 ${focusRing}`}
-            />
-            <span id="access-code-help" className="text-xs text-zinc-600 dark:text-zinc-400">
-              Live generation needs a code from the owner. Without one, see the <Link href="/gallery" className="underline underline-offset-4">gallery</Link>.
-            </span>
-          </p>
-        )}
-        <form onSubmit={send} className="flex flex-col gap-2">
-          <label htmlFor="prompt" className="text-sm font-medium">
-            {plan ? "Ask for a change" : "Describe the UI"}
-          </label>
-          {mentions.length > 0 && (
-            <ul aria-label="Mentioned components" className="flex flex-wrap gap-1 text-xs">
-              {mentions.map((m) => (
-                <li key={m.line + m.name} className="flex items-center gap-1 rounded bg-blue-100 py-0.5 pl-2 pr-0.5 text-blue-900 dark:bg-blue-950 dark:text-blue-200" title={[m.props, m.text && `"${m.text}"`].filter(Boolean).join(" · ")}>
-                  {mention(m)}
-                  {m.text && <span className="max-w-32 truncate opacity-75">&quot;{m.text}&quot;</span>}
-                  <button type="button" aria-label={`Remove ${mention(m)}`} onClick={() => setMentions((all) => all.filter((x) => x !== m))} className={`rounded px-1 hover:bg-blue-200 dark:hover:bg-blue-900 ${focusRing}`}>
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {image && !plan && (
-            <div className="flex items-start gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, next/image cannot load it */}
-              <img src={image.url} alt="Attached image" className="max-h-24 rounded border border-zinc-300 dark:border-zinc-700" />
-              <button type="button" onClick={removeImage} disabled={!!busy} className={button}>
-                Remove image
-              </button>
-            </div>
-          )}
-          <textarea
-            id="prompt"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.form?.requestSubmit()}
-            onPaste={(e) => {
-              const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
-              if (file && !plan) {
-                e.preventDefault();
-                void attach(file);
-              }
-            }}
-            onDragOver={(e) => !plan && e.dataTransfer.types.includes("Files") && e.preventDefault()}
-            onDrop={(e) => {
-              if (plan || !e.dataTransfer.files.length) return;
-              e.preventDefault();
-              void attach(e.dataTransfer.files[0]);
-            }}
-            placeholder={plan ? undefined : "Describe the UI, or attach, paste or drop a screenshot"}
-            rows={3}
-            className={`rounded-md border border-zinc-300 bg-transparent p-2 text-sm dark:border-zinc-700 ${focusRing}`}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={!!busy || access === "off" || !canSend(input)} className={primary}>
-              {plan ? "Send" : "Generate"}
-            </button>
-            {!plan && (
-              <>
-                <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} className="sr-only" tabIndex={-1} aria-label="Image file" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
-                <button type="button" disabled={!!busy} onClick={() => fileInput.current?.click()} className={button}>
-                  {image ? "Replace image" : "Attach image"}
-                </button>
-              </>
-            )}
-            {plan && (
-              <button type="button" aria-pressed={selecting} disabled={!!busy} onClick={() => setSelecting(!selecting)} className={button}>
-                {selecting ? "Done picking" : "Pick elements"}
-              </button>
-            )}
-            {plan && (
-              <button type="button" disabled={!!busy} onClick={reset} className={button}>
-                New
-              </button>
-            )}
-            <label className="ml-auto flex items-center gap-1 text-xs" title={plan ? "Start a new UI (New) to switch library" : undefined}>
-              Library
-              <select value={library} onChange={(e) => setLibrary(e.target.value as LibraryId)} disabled={!!busy || !!plan} className={`rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-700 ${focusRing}`}>
-                {LIBRARY_IDS.map((id) => (
-                  <option key={id} value={id}>
-                    {LIBRARIES[id].title}
-                  </option>
+            {mentions.length > 0 && (
+              <ul aria-label="Mentioned components" className="m-0 flex list-none flex-wrap gap-1 p-0">
+                {mentions.map((m) => (
+                  <li key={m.line + m.name} className="flex items-center gap-1 bg-accent py-0.5 pr-0.5 pl-2 font-mono text-[0.75rem] text-on-accent" title={[m.props, m.text && `"${m.text}"`].filter(Boolean).join(" · ")}>
+                    {mention(m)}
+                    {m.text && <span className="max-w-32 truncate text-on-accent-dim">&quot;{m.text}&quot;</span>}
+                    <button type="button" aria-label={`Remove ${mention(m)}`} onClick={() => setMentions((all) => all.filter((x) => x !== m))} className="cursor-pointer px-1.5 font-sans font-bold hover:bg-accent-deep">
+                      ×
+                    </button>
+                  </li>
                 ))}
-              </select>
-            </label>
-            <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={button}>
-              Guidelines
-            </button>
-            {providers.length > 1 && (
-              <label className="flex items-center gap-1 text-xs">
-                Model
-                <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={`rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-700 ${focusRing}`}>
-                  {providers.map((id, i) => (
-                    <option key={id} value={i === 0 ? "" : id}>
-                      {id}
+              </ul>
+            )}
+            {image && !plan && (
+              <div className="flex items-start gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL, next/image cannot load it */}
+                <img src={image.url} alt="Attached image" className="block max-h-24 border-2 border-ink" />
+                <button type="button" onClick={removeImage} disabled={!!busy} className={button}>
+                  Remove image
+                </button>
+              </div>
+            )}
+            <textarea
+              id="prompt"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.currentTarget.form?.requestSubmit()}
+              onPaste={(e) => {
+                const file = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+                if (file && !plan) {
+                  e.preventDefault();
+                  void attach(file);
+                }
+              }}
+              onDragOver={(e) => !plan && e.dataTransfer.types.includes("Files") && e.preventDefault()}
+              onDrop={(e) => {
+                if (plan || !e.dataTransfer.files.length) return;
+                e.preventDefault();
+                void attach(e.dataTransfer.files[0]);
+              }}
+              placeholder={plan ? undefined : "Describe the UI, or attach, paste or drop a screenshot"}
+              rows={3}
+              className={`${field} resize-y`}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="submit" disabled={!!busy || access === "off" || !canSend(input)} className={primary}>
+                {plan ? "Send" : "Generate"}
+              </button>
+              {!plan && (
+                <>
+                  <input ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} className="sr-only" tabIndex={-1} aria-label="Image file" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
+                  <button type="button" disabled={!!busy} onClick={() => fileInput.current?.click()} className={button}>
+                    {image ? "Replace image" : "Attach image"}
+                  </button>
+                </>
+              )}
+              {plan && (
+                <button type="button" aria-pressed={selecting} disabled={!!busy} onClick={() => setSelecting(!selecting)} className={button}>
+                  {selecting ? "Done picking" : "Pick elements"}
+                </button>
+              )}
+              {plan && (
+                <button type="button" disabled={!!busy} onClick={reset} className={button}>
+                  New
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
+              <label className="flex items-center gap-1.5 font-bold" title={plan ? "Start a new UI (New) to switch library" : undefined}>
+                Library
+                <select value={library} onChange={(e) => setLibrary(e.target.value as LibraryId)} disabled={!!busy || !!plan} className={select}>
+                  {LIBRARY_IDS.map((id) => (
+                    <option key={id} value={id}>
+                      {LIBRARIES[id].title}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-          </div>
-          {menuOpen && (
-            <div id="guidelines-menu" className="flex flex-col gap-1 rounded-md border border-zinc-300 p-2 text-xs dark:border-zinc-700">
-              <label className="flex items-center gap-1">
-                <input type="checkbox" checked={settings.builtin} onChange={(e) => updateSettings({ ...settings, builtin: e.target.checked })} />
-                {SOURCE_LABELS.builtin}
-              </label>
-              {CORPUS_IDS.map((id) => (
-                <label key={id} className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={settings.sources.includes(id)}
-                    onChange={(e) => updateSettings({ ...settings, sources: e.target.checked ? [...settings.sources, id] : settings.sources.filter((s) => s !== id) })}
-                  />
-                  {SOURCE_LABELS[id]}
+              {providers.length > 1 && (
+                <label className="flex items-center gap-1.5 font-bold">
+                  Model
+                  <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={select}>
+                    {providers.map((id, i) => (
+                      <option key={id} value={i === 0 ? "" : id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-              ))}
-              <label htmlFor="guidelines-custom" className="mt-1 font-medium">
-                Your guidelines
-              </label>
-              <textarea
-                id="guidelines-custom"
-                value={settings.custom}
-                maxLength={MAX_CUSTOM}
-                rows={4}
-                onChange={(e) => updateSettings({ ...settings, custom: e.target.value })}
-                aria-describedby="guidelines-help"
-                className={`rounded-md border border-zinc-300 bg-transparent p-2 dark:border-zinc-700 ${focusRing}`}
-              />
-              <span id="guidelines-help" className="text-zinc-600 dark:text-zinc-400">
-                Up to {MAX_CUSTOM} characters, kept in this tab only. Repo guidelines are always used.
-              </span>
+              )}
+              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={`${button} ml-auto`}>
+                Guidelines
+                <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${menuOpen ? "rotate-180" : ""}`}>
+                  ▾
+                </span>
+              </button>
             </div>
-          )}
-        </form>
+            {menuOpen && (
+              <div id="guidelines-menu" className="flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.875rem]">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" className={checkbox} checked={settings.builtin} onChange={(e) => updateSettings({ ...settings, builtin: e.target.checked })} />
+                  {SOURCE_LABELS.builtin}
+                </label>
+                {CORPUS_IDS.map((id) => (
+                  <label key={id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className={checkbox}
+                      checked={settings.sources.includes(id)}
+                      onChange={(e) => updateSettings({ ...settings, sources: e.target.checked ? [...settings.sources, id] : settings.sources.filter((s) => s !== id) })}
+                    />
+                    {SOURCE_LABELS[id]}
+                  </label>
+                ))}
+                <label htmlFor="guidelines-custom" className="mt-2 font-bold">
+                  Your guidelines
+                </label>
+                <textarea
+                  id="guidelines-custom"
+                  value={settings.custom}
+                  maxLength={MAX_CUSTOM}
+                  rows={4}
+                  onChange={(e) => updateSettings({ ...settings, custom: e.target.value })}
+                  aria-describedby="guidelines-help"
+                  className={`${field} resize-y text-[0.875rem]`}
+                />
+                <span id="guidelines-help" className="text-[0.8125rem] text-ink/70">
+                  Up to {MAX_CUSTOM} characters, kept in this tab only. Repo guidelines are always used.
+                </span>
+              </div>
+            )}
+          </form>
+        </div>
         {(used.length > 0 || usedGuidelines.length > 0) && (
-          <section aria-label="Components and guidelines used" className="text-sm">
-            <h2 className="font-medium">Components and guidelines used</h2>
-            <ul className="mt-1 flex flex-col gap-1">
+          <section aria-label="Components and guidelines used" className="border-t-2 border-ink p-4">
+            <h2 className="label m-0 mb-3">Components and guidelines used</h2>
+            <ul className="m-0 flex list-none flex-col p-0">
               {used.map((u) => (
-                <li key={u.name}>
-                  <a href={u.docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                <li key={u.name} className="border-b border-ink/15 py-1.5 last:border-b-0">
+                  <a href={u.docsUrl} target="_blank" rel="noreferrer" className="font-mono text-[0.875rem] font-bold">
                     {u.title}
                   </a>
                   {reasonFor(u.name).map((r) => (
-                    <span key={r} className="block text-xs text-zinc-500">
+                    <span key={r} className="block text-[0.8125rem] text-ink/70">
                       {r}
                     </span>
                   ))}
@@ -508,13 +543,13 @@ export function Studio() {
               ))}
             </ul>
             {groupBySource(usedGuidelines).map(([source, items]) => (
-              <div key={source} className="mt-2">
-                <h3 className="text-xs font-medium">{SOURCE_LABELS[source as keyof typeof SOURCE_LABELS]}</h3>
-                <ul className="flex flex-col gap-1">
+              <div key={source} className="mt-3">
+                <h3 className="m-0 mb-1 text-[0.8125rem] font-bold">{SOURCE_LABELS[source as keyof typeof SOURCE_LABELS]}</h3>
+                <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[0.8125rem]">
                   {items.map((g) => (
-                    <li key={g.id} className="text-xs">
+                    <li key={g.id}>
                       {g.url ? (
-                        <a href={g.url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                        <a href={g.url} target="_blank" rel="noreferrer">
                           {g.page} — {g.heading}
                         </a>
                       ) : (
@@ -528,17 +563,20 @@ export function Studio() {
           </section>
         )}
         {versions.length > 0 && (
-          <section aria-label="History" className="text-sm">
-            <h2 className="font-medium">History</h2>
-            <ol className="mt-1 flex flex-col gap-1">
+          <section aria-label="History" className="border-t-2 border-ink p-4">
+            <h2 className="label m-0 mb-2">History</h2>
+            <ol className="m-0 flex list-none flex-col p-0">
               {versions.map((v) => (
-                <li key={v.id} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate">
-                    v{v.id} · {v.label}
-                  </span>
-                  <button type="button" disabled={!!busy || v.code === code} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
-                    {v.code === code ? "Current" : "Restore"}
-                  </button>
+                <li key={v.id} className="flex items-center gap-3 border-b border-ink/15 py-1.5 last:border-b-0">
+                  <span className="font-mono text-[0.8125rem] font-bold">v{v.id}</span>
+                  <span className="min-w-0 flex-1 truncate">{v.label}</span>
+                  {v.code === code ? (
+                    <span className="tag">Current</span>
+                  ) : (
+                    <button type="button" disabled={!!busy} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
+                      Restore
+                    </button>
+                  )}
                 </li>
               ))}
             </ol>
@@ -546,9 +584,9 @@ export function Studio() {
         )}
       </section>
 
-      <section aria-label="Code" className="flex min-h-[320px] flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-medium">Code</h2>
+      <section aria-label="Code" className="flex min-h-[420px] flex-col bg-paper">
+        <div className={bar}>
+          <h2 className="label m-0 mr-auto">Code</h2>
           <button type="button" disabled={!code || !!busy || !unsaved} onClick={() => saveVersion(code, "Manual edit")} className={button}>
             Save version
           </button>
@@ -565,15 +603,17 @@ export function Studio() {
           onChange={(e) => edit(e.target.value)}
           readOnly={!!busy}
           spellCheck={false}
+          wrap="off"
           placeholder="Generated code appears here. Edit it to update the preview."
-          className={`min-h-[320px] flex-1 resize-none rounded-md bg-zinc-100 p-2 font-mono text-xs dark:bg-zinc-900 ${focusRing}`}
+          className="min-h-[320px] flex-1 resize-none bg-well p-4 font-mono text-[0.8125rem] leading-relaxed text-paper [font-variant-ligatures:none] caret-on-accent-dim placeholder:text-ink-dim focus-visible:outline-offset-[-3px]"
         />
         {problems.length > 0 && (
-          <section aria-label="Problems" className="max-h-40 overflow-auto rounded-md border border-amber-300 p-2 text-xs">
-            <h3 className="font-medium">
-              {problems.length} problem{problems.length > 1 ? "s" : ""}
+          <section aria-label="Problems" className="max-h-48 overflow-auto border-t-2 border-ink bg-white p-4">
+            <h3 className="m-0 mb-2 flex items-center gap-2 text-[0.875rem] font-bold">
+              <span className="bg-accent px-1.5 font-mono text-on-accent">{problems.length}</span>
+              problem{problems.length > 1 ? "s" : ""}
             </h3>
-            <pre className="whitespace-pre-wrap">{formatProblems(problems)}</pre>
+            <pre className="m-0 font-mono text-[0.75rem] leading-relaxed whitespace-pre-wrap">{formatProblems(problems)}</pre>
           </section>
         )}
       </section>

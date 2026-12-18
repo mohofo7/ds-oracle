@@ -150,7 +150,7 @@ test("image: attach shows a thumbnail, an image-only request generates, revision
   page.on("response", (r) => {
     if (r.url().endsWith("/api/generate") && (r.request().postDataJSON() as { review?: unknown }).review) reviewStatus.push(r.status());
   });
-  await page.goto("/");
+  await page.goto("/studio");
   await page.getByLabel("Access code").fill("e2e-code");
   await page.getByLabel("Describe the UI").fill("");
   await expect(page.getByRole("button", { name: "Generate" })).toBeDisabled();

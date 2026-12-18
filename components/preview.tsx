@@ -109,40 +109,42 @@ export function Preview({
   }, [selecting, ready]);
 
   const btn = (active: boolean) =>
-    `rounded px-2 py-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${active ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"}`;
+    `cursor-pointer px-2.5 py-1 text-[0.8125rem] font-bold transition-colors duration-200 ${active ? "bg-ink text-paper" : "bg-paper text-ink hover:bg-ink/10"}`;
   const serious = last?.violations?.filter((v) => v.impact === "serious" || v.impact === "critical").length ?? 0;
 
   return (
-    <section aria-label="Preview" className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Viewport" className="flex gap-1">
+    <section aria-label="Preview" className="flex flex-1 flex-col bg-paper xl:min-h-0">
+      <div className="flex min-h-12 flex-wrap items-center gap-3 border-b-2 border-ink px-4 py-2">
+        <h2 className="label m-0">Preview</h2>
+        <div role="group" aria-label="Viewport" className="flex divide-x-2 divide-ink border-2 border-ink">
           {(Object.keys(WIDTHS) as Viewport[]).map((v) => (
             <button key={v} type="button" aria-pressed={viewport === v} onClick={() => setViewport(v)} className={btn(viewport === v)}>
               {v[0].toUpperCase() + v.slice(1)}
             </button>
           ))}
         </div>
-        <button type="button" aria-pressed={dark} onClick={() => setDark(!dark)} className={btn(dark)}>
+        <button type="button" aria-pressed={dark} onClick={() => setDark(!dark)} className={`border-2 border-ink ${btn(dark)}`}>
           {dark ? "Dark" : "Light"}
         </button>
-        <span role="status" className="ml-auto text-xs text-zinc-500">
+        <span role="status" className={`ml-auto font-mono text-[0.75rem] ${last && !last.ok ? "font-bold text-danger" : "text-ink/70"}`}>
           {!last ? "" : last.ok ? `rendered${last.violations?.length ? ` · ${last.violations.length} a11y issue${last.violations.length > 1 ? "s" : ""}${serious ? ` (${serious} serious)` : ""}` : ""}` : `${last.phase} error`}
         </span>
       </div>
-      <div className="flex min-h-[480px] flex-1 justify-center overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      {/* The drafting table: the 8px lattice in faint ink, so the frame's own background reads against it. */}
+      <div className="bg-lattice flex min-h-[480px] flex-1 justify-center overflow-auto p-4 [--lattice-line:rgb(11_11_15/0.07)]">
         <iframe
           ref={frame}
           title="Generated UI preview"
           src={FRAME_BASE + LIBRARIES[library].frame}
           sandbox="allow-scripts"
           onLoad={() => post({ type: "hello" })}
-          className={`h-full min-h-[480px] bg-white transition-[width] ${selecting ? "ring-2 ring-blue-600" : ""}`}
+          className={`h-full min-h-[480px] max-w-full border-2 bg-white transition-[width,border-color] duration-300 ease-poster ${selecting ? "border-accent outline-3 outline-accent" : "border-ink"}`}
           style={{ width: WIDTHS[viewport] }}
         />
       </div>
       {last && !last.ok && (
-        <div role="alert" className="max-h-48 overflow-auto rounded-md border border-red-300 bg-red-50 p-3 font-mono text-xs whitespace-pre-wrap text-red-900 dark:bg-red-950 dark:text-red-200">
-          <strong className="font-sans">{last.phase === "compile" ? "Compile error" : "Runtime error"}:</strong> {last.message}
+        <div role="alert" className="max-h-48 overflow-auto border-t-2 border-danger bg-white p-4 font-mono text-[0.75rem] whitespace-pre-wrap text-ink">
+          <strong className="font-sans text-[0.875rem] text-danger">{last.phase === "compile" ? "Compile error" : "Runtime error"}:</strong> {last.message}
         </div>
       )}
     </section>
