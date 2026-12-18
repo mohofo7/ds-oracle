@@ -6,19 +6,28 @@ export const metadata: Metadata = { title: "Studio · Design System Oracle" };
 
 export default function StudioPage() {
   return (
-    <main className="flex h-dvh flex-col">
-      <header className="flex items-baseline gap-4 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
-        <h1 className="font-semibold">
-          <Link href="/">Design System Oracle</Link>
+    <div className="poster flex h-dvh flex-col" data-accent="violet">
+      <header className="flex items-center justify-between gap-6 border-b-2 border-ink bg-paper px-4 py-3">
+        <h1 className="m-0 text-xl font-black whitespace-nowrap tracking-tight">
+          <Link href="/" className="no-underline">
+            ds-oracle
+          </Link>
         </h1>
-        <Link href="/search" className="text-sm underline underline-offset-4">
-          Search components
-        </Link>
-        <Link href="/gallery" className="text-sm underline underline-offset-4">
-          Gallery
-        </Link>
+        <nav className="flex gap-4 text-[0.9375rem] font-semibold sm:gap-6">
+          <Link href="/gallery" className="no-underline hover:underline">
+            Gallery
+          </Link>
+          <Link href="/search" className="no-underline hover:underline">
+            Search
+          </Link>
+          <Link href="/studio" aria-current="page" className="underline">
+            Studio
+          </Link>
+        </nav>
       </header>
-      <Studio />
-    </main>
+      <main className="flex min-h-0 flex-1 flex-col text-[0.9375rem]">
+        <Studio />
+      </main>
+    </div>
   );
 }
