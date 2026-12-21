@@ -1,5 +1,6 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
 //   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
+//        | { type: "brand", brand }   (a FrameBrand from lib/brand/frame.ts, or null: theme overrides and the @/brand assets)
 //   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
 //        | { type: "select", line, name, props, text }   (an element the user clicked in select mode, to mention in the chat)
 // `violations` are axe-core accessibility results for the rendered UI.
@@ -48,6 +49,54 @@
 
   var reactRoot = null;
   var dark = false;
+  var brand = null; // FrameBrand or null; @/brand components read it at render time.
+  var brandTheme; // Mantine theme built from brand.mantine.
+  var brandVersion = 0;
+
+  // @/brand: always importable, so code using it renders (with placeholders) with or without a kit.
+  var h = React.createElement;
+  function without(props, keys) {
+    var out = {};
+    for (var k in props) if (keys.indexOf(k) < 0) out[k] = props[k];
+    return out;
+  }
+  // Neutral placeholder: colors come from the surrounding text, not from a palette.
+  function placeholder(tag, props, text, style) {
+    var p = without(props, ["src", "alt", "name", "children"]);
+    p.role = "img";
+    p["aria-label"] = text;
+    p.style = Object.assign({ display: "flex", alignItems: "center", justifyContent: "center", border: "1px dashed currentColor",
+      borderRadius: "var(--radius, 0.5rem)", opacity: 0.6, font: "inherit", fontSize: "0.875rem" }, style, props.style);
+    return h(tag, p, text);
+  }
+  function Logo(props) {
+    if (brand && brand.logo) return h("img", Object.assign({}, props, { src: brand.logo.src, alt: brand.logo.alt }));
+    if (brand) return h("span", Object.assign(without(props, ["src", "alt"]), { style: Object.assign({ fontWeight: 700 }, props.style) }), brand.name);
+    return placeholder("span", props, "Logo", { display: "inline-flex", padding: "0.25rem 0.75rem" });
+  }
+  function BrandImage(props) {
+    var img = brand && Object.prototype.hasOwnProperty.call(brand.images, props.name) ? brand.images[props.name] : null;
+    if (img) return h("img", Object.assign(without(props, ["name"]), { src: img.src, alt: props.alt != null ? props.alt : img.label }));
+    return placeholder("div", props, String(props.name), { minHeight: "8rem", background: "color-mix(in srgb, currentColor 8%, transparent)" });
+  }
+  modules["@/brand"] = { Logo: Logo, BrandImage: BrandImage };
+
+  function applyBrand(b) {
+    if (!b && !brand) return; // No kit before or after: keep the frame exactly as without the feature.
+    brand = b;
+    brandVersion++;
+    var Mantine = modules["@mantine/core"];
+    brandTheme = b && Mantine ? Mantine.createTheme(b.mantine) : undefined;
+    var style = document.getElementById("brand-style");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "brand-style";
+    }
+    // Mantine takes colors and radius from the theme; shadcn from the CSS variables.
+    style.textContent = b ? (Mantine ? "" : b.css) + b.fontFaces : "";
+    document.head.appendChild(style); // Last in <head>, after the theme, so its :root tokens win.
+    mount();
+  }
   var last = null; // { id, Component }: re-rendered when the theme changes (Mantine reads it from a prop).
 
   // Rules about whole pages, not components rendered into a frame.
@@ -103,11 +152,11 @@
     if (!last) return;
     if (!reactRoot) reactRoot = ReactDOMClient.createRoot(document.getElementById("root"));
     // A new key remounts the boundary so a previous error doesn't stick.
-    var app = React.createElement(Boundary, { id: last.id, key: last.id }, React.createElement(last.Component));
+    var app = React.createElement(Boundary, { id: last.id, key: last.id + ":" + brandVersion }, React.createElement(last.Component));
     // The app-level providers each library expects (its docs app mounts these once).
     var Mantine = modules["@mantine/core"];
     if (Mantine) {
-      reactRoot.render(React.createElement(Mantine.MantineProvider, { forceColorScheme: dark ? "dark" : "light" }, app));
+      reactRoot.render(React.createElement(Mantine.MantineProvider, { forceColorScheme: dark ? "dark" : "light", theme: brandTheme }, app));
       return;
     }
     var Tooltip = modules["@/components/ui/tooltip"];
@@ -182,6 +231,7 @@
       document.documentElement.classList.toggle("dark", dark);
       if (modules["@mantine/core"]) mount();
     }
+    if (e.data.type === "brand") applyBrand(e.data.brand && typeof e.data.brand === "object" ? e.data.brand : null);
   });
   // Errors from event handlers and async code after the first render.
   window.addEventListener("error", function (e) {
