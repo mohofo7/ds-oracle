@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { GalleryView } from "@/components/gallery-view";
+import { SiteHeader } from "@/components/site-header";
 import { readGallery } from "@/lib/server/gallery";
 
 export const metadata: Metadata = { title: "Gallery · Design System Oracle" };
@@ -9,24 +10,18 @@ export const metadata: Metadata = { title: "Gallery · Design System Oracle" };
 export default function GalleryPage() {
   const { entries } = readGallery();
   return (
-    <main className="flex h-dvh flex-col">
-      <header className="flex items-baseline gap-4 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
-        <h1 className="font-semibold">Design System Oracle · Gallery</h1>
-        <Link href="/studio" className="text-sm underline underline-offset-4">
-          Studio
-        </Link>
-        <Link href="/search" className="text-sm underline underline-offset-4">
-          Search components
-        </Link>
-      </header>
-      {entries.length ? (
-        <GalleryView entries={[...entries].sort((a, b) => a.library.localeCompare(b.library) || a.prompt.localeCompare(b.prompt))} />
-      ) : (
-        <p className="p-6 text-sm">
-          No saved generations yet. Run <code>pnpm gallery</code> with a chat provider configured, then commit{" "}
-          <code>data/gallery.json</code>.
-        </p>
-      )}
-    </main>
+    <div className="poster flex h-dvh flex-col" data-accent="violet">
+      <SiteHeader current="/gallery" />
+      <main className="flex min-h-0 flex-1 flex-col text-[0.9375rem]">
+        {entries.length ? (
+          <GalleryView entries={[...entries].sort((a, b) => a.library.localeCompare(b.library) || a.prompt.localeCompare(b.prompt))} />
+        ) : (
+          <p className="m-6 max-w-[60ch] border-2 border-ink bg-white p-4">
+            No saved generations here yet. Try a prompt in the <Link href="/studio">Studio</Link>, or run{" "}
+            <code>pnpm gallery</code> with a chat provider configured and commit <code>data/gallery.json</code>.
+          </p>
+        )}
+      </main>
+    </div>
   );
 }
