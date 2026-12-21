@@ -5,22 +5,25 @@ import { ConfigError } from "@/lib/config";
 import { IndexMismatchError, type SearchHit } from "@/lib/retrieve";
 import { isLibraryId, LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { getRetriever } from "@/lib/server/retriever";
+import { SiteHeader } from "@/components/site-header";
+import { field, select } from "@/components/studio-ui";
 
 export const metadata: Metadata = { title: "Search components · Design System Oracle" };
 
-const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600";
-
 export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
-    <main className="mx-auto w-full max-w-4xl p-6">
-      <h1 className="text-2xl font-semibold">Search components</h1>
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-        Hybrid search over the component library: embedding similarity plus a boost for components named in the query.
-      </p>
-      <Suspense fallback={<SearchForm />}>
-        <Results searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <div className="poster min-h-dvh" data-accent="violet">
+      <SiteHeader current="/search" />
+      <main className="mx-auto w-full max-w-4xl p-6 text-[0.9375rem]">
+        <h2 className="m-0 text-title text-ink">Search components</h2>
+        <p className="mt-2 mb-0 text-ink/70">
+          Hybrid search over the component library: embedding similarity plus a boost for components named in the query.
+        </p>
+        <Suspense fallback={<SearchForm />}>
+          <Results searchParams={searchParams} />
+        </Suspense>
+      </main>
+    </div>
   );
 }
 
@@ -30,7 +33,7 @@ function SearchForm({ q = "", library = "shadcn" }: { q?: string; library?: Libr
       <label htmlFor="library" className="sr-only">
         Library
       </label>
-      <select id="library" name="library" defaultValue={library} className={`rounded-md border border-zinc-300 bg-transparent px-2 py-2 dark:border-zinc-700 ${focusRing}`}>
+      <select id="library" name="library" defaultValue={library} className={select}>
         {LIBRARY_IDS.map((id) => (
           <option key={id} value={id}>
             {LIBRARIES[id].title}
@@ -46,12 +49,9 @@ function SearchForm({ q = "", library = "shadcn" }: { q?: string; library?: Libr
         type="search"
         defaultValue={q}
         placeholder="settings page with a profile form and a danger zone"
-        className={`flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700 ${focusRing}`}
+        className={`min-w-0 flex-1 ${field}`}
       />
-      <button
-        type="submit"
-        className={`rounded-md bg-zinc-900 px-4 py-2 text-white focus-visible:ring-offset-2 dark:bg-zinc-100 dark:text-zinc-900 ${focusRing}`}
-      >
+      <button type="submit" className="btn px-5 py-2.5">
         Search
       </button>
     </form>
@@ -74,7 +74,7 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
     return (
       <>
         <SearchForm q={q} library={library} />
-        <p role="alert" className="mt-6 whitespace-pre-wrap rounded-md border border-red-300 p-4 text-sm text-red-800 dark:text-red-300">
+        <p role="alert" className="mt-6 whitespace-pre-wrap border-2 border-danger bg-white p-4 text-danger">
           {e.message}
         </p>
       </>
@@ -85,10 +85,10 @@ async function Results({ searchParams }: { searchParams: PageProps<"/search">["s
     <>
       <SearchForm q={q} library={library} />
       <h2 className="sr-only">Results</h2>
-      <p aria-live="polite" className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
+      <p aria-live="polite" className="mt-4 text-ink/70">
         {hits.length} results for “{q}”
       </p>
-      <ol className="mt-4 space-y-6">
+      <ol className="m-0 mt-4 flex list-none flex-col gap-4 p-0">
         {hits.map((h) => (
           <li key={h.component.name}>
             <Result hit={h} />
@@ -104,23 +104,23 @@ function Result({ hit }: { hit: SearchHit }) {
   const headingId = `r-${c.name}`;
   const example = c.examples[0];
   return (
-    <article aria-labelledby={headingId} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <article aria-labelledby={headingId} className="border-2 border-ink bg-white p-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={headingId} className="text-lg font-medium">
-          <a href={c.docsUrl} className={`underline-offset-4 hover:underline ${focusRing}`}>
+        <h3 id={headingId} className="m-0 text-lg font-black">
+          <a href={c.docsUrl}>
             {c.title}
           </a>
         </h3>
-        <p className="font-mono text-sm" title="score = cosine similarity + name boost">
+        <p className="m-0 font-mono text-[0.8125rem]" title="score = cosine similarity + name boost">
           score {hit.score.toFixed(3)}{" "}
-          <span className="text-zinc-500">
+          <span className="text-ink/60">
             (cos {hit.cosine.toFixed(3)}
             {hit.boost ? ` + boost ${hit.boost.toFixed(2)}` : ""})
           </span>
         </p>
       </header>
-      <p className="mt-1 text-sm">{c.description}</p>
-      <p className="mt-1 font-mono text-xs text-zinc-500">
+      <p className="mt-2 mb-0">{c.description}</p>
+      <p className="mt-2 mb-0 font-mono text-[0.75rem] text-ink/70">
         import {"{ "}
         {c.exports.filter((e) => /^[A-Z]/.test(e)).join(", ")}
         {" }"} from &quot;{c.importPath}&quot;
@@ -129,8 +129,8 @@ function Result({ hit }: { hit: SearchHit }) {
       <PropsTables component={c} />
       {example && (
         <details className="mt-3">
-          <summary className={`cursor-pointer text-sm font-medium ${focusRing}`}>Example: {example.title}</summary>
-          <pre tabIndex={0} className={`mt-2 max-h-80 overflow-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-900 ${focusRing}`}>
+          <summary className="cursor-pointer font-bold">Example: {example.title}</summary>
+          <pre tabIndex={0} className="mt-2 mb-0 max-h-80 overflow-auto bg-well p-3 font-mono text-[0.75rem] text-paper focus-visible:outline-offset-[-3px]">
             <code>{example.code}</code>
           </pre>
         </details>
@@ -144,7 +144,7 @@ function PropsTables({ component }: { component: ComponentRecord }) {
   if (!entries.length) return null;
   return (
     <details className="mt-3">
-      <summary className={`cursor-pointer text-sm font-medium ${focusRing}`}>
+      <summary className="cursor-pointer font-bold">
         Props ({entries.reduce((n, [, p]) => n + p.length, 0)})
       </summary>
       {entries.map(([name, props]) => (
@@ -157,11 +157,11 @@ function PropsTables({ component }: { component: ComponentRecord }) {
 function PropsTable({ name, props }: { name: string; props: PropInfo[] }) {
   return (
     // Focusable so keyboard users can scroll a wide table.
-    <div tabIndex={0} role="region" aria-label={`${name} props`} className={`mt-2 overflow-x-auto ${focusRing}`}>
-      <table className="w-full text-left text-xs">
+    <div tabIndex={0} role="region" aria-label={`${name} props`} className="mt-2 overflow-x-auto">
+      <table className="w-full border-collapse text-left text-[0.75rem]">
         <caption className="py-1 text-left font-mono font-medium">{name}</caption>
         <thead>
-          <tr className="border-b border-zinc-200 dark:border-zinc-800">
+          <tr className="border-b-2 border-ink">
             <th scope="col" className="py-1 pr-3">Prop</th>
             <th scope="col" className="py-1 pr-3">Type</th>
             <th scope="col" className="py-1 pr-3">Required</th>
@@ -170,7 +170,7 @@ function PropsTable({ name, props }: { name: string; props: PropInfo[] }) {
         </thead>
         <tbody>
           {props.map((p) => (
-            <tr key={p.name} className="border-b border-zinc-100 align-top dark:border-zinc-900">
+            <tr key={p.name} className="border-b border-ink/15 align-top">
               <td className="py-1 pr-3 font-mono">{p.name}</td>
               <td className="break-all py-1 pr-3 font-mono">{p.type}</td>
               <td className="py-1 pr-3">{p.required ? "yes" : "no"}</td>
