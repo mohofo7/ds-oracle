@@ -265,9 +265,10 @@ removes it.
 - **How it applies**: generated code stays brand-neutral. It uses token names as before and imports `Logo`
   and `BrandImage` from the virtual module `@/brand`. The preview frame receives the kit by `postMessage`,
   overrides the library theme (shadcn: CSS variables for primary, ring, radius and fonts, light and dark;
-  Mantine: a `createTheme` palette derived from the primary color) and fills `@/brand`. Changing or clearing
+  Mantine: a `createTheme` palette derived from the primary color, with `autoContrast`) and fills `@/brand`. Changing or clearing
   the kit re-skins existing designs without calling the model. A `<BrandImage name="x" />` whose image no
-  longer exists renders a placeholder showing its name; `<Logo />` without a logo shows the org name.
+  longer exists renders a placeholder showing its name; `<Logo />` without a logo shows the org name (or a
+  "Logo" placeholder when the name is empty). The heading font applies to elements that use `font-heading`.
 - **What the model sees**: only the org name, whether there is a logo, and each image's name and label. Colors,
   fonts and image data never leave the browser. The labels are quoted as descriptions, not instructions.
   Without a kit the prompts are unchanged, so evals stay comparable.
@@ -275,7 +276,7 @@ removes it.
   and accents so they take the brand color, and to use named colors only for meaning (red for danger, green
   for success, yellow for warning).
 - **Contrast**: the text color on primary flips to black or white, whichever contrasts more, and the panel
-  warns when the primary color has less than 3:1 contrast against the background. With a kit, axe
+  warns when the primary color has less than 3:1 contrast against white. With a kit, axe
   `color-contrast` violations are not sent to the model (it can't change the brand color), but the preview's
   status line still counts them.
 - **Kit file**: JSON, `version: 1`, at most 2 MB. `name` up to 60 characters. `theme` has `primary` (`#rrggbb`),
@@ -286,11 +287,12 @@ removes it.
   JPEG, WebP or GIF (the logo may also be SVG); fonts WOFF2, WOFF or TTF. Import validates everything and
   rejects other URLs, bad types, duplicates or oversize files with a message, leaving the current kit
   unchanged.
-- **Export**: with a kit active, "Download .tsx" saves `Generated.tsx` and `brand.tsx`. `brand.tsx` implements
-  `@/brand` with the assets inline and exports the theme. Map `@/brand` to it (a `paths` entry in
-  `tsconfig.json`), then wire the theme:
+- **Export**: "Download .tsx" saves `Generated.tsx`; with a kit active, "Download brand.tsx" saves `brand.tsx`,
+  which implements `@/brand` with the assets inline and exports the theme. Map `@/brand` to it (a `paths` entry
+  in `tsconfig.json`), then wire the theme:
   - shadcn/ui: add the exported `brandCss` string after your shadcn theme CSS (a global stylesheet or a
-    `<style>` tag in the root layout).
+    `<style>` tag in the root layout). It assumes a Tailwind v4 shadcn project with full-color tokens; if your
+    `@theme` maps `--font-sans` to another variable (e.g. Geist), set the font there.
   - Mantine: pass `brandTheme` to `<MantineProvider theme={brandTheme}>`. With uploaded fonts, also add
     `brandFontCss` to a global stylesheet or `<style>` tag.
 - **Limits**: the gallery and the evals ignore kits. The logo may be SVG; images may not. No custom icon sets

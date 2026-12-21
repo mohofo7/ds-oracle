@@ -39,6 +39,7 @@ describe("deriveTheme", () => {
     expect(mantine.colors.brand).toContain("#1e3a8a");
     expect(mantine.defaultRadius).toBe("lg");
     expect(mantine.primaryShade).toEqual({ light: 6, dark: 4 });
+    expect(mantine.autoContrast).toBe(true);
   });
   it("file fonts become @font-face with the data URL", () => {
     const { fontFaces } = deriveTheme(

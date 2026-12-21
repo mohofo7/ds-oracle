@@ -327,11 +327,6 @@ export function Studio() {
     setTimeout(() => setCopied(false), 1500);
   }
 
-  function download() {
-    downloadFile("Generated.tsx", code);
-    if (kit) downloadFile("brand.tsx", brandModuleSource(kit, library));
-  }
-
   const reasonFor = (name: string) => plan?.parts.filter((p) => p.components.includes(name)).map((p) => `${p.name}: ${p.reason}`) ?? [];
   const unsaved = code && code !== versions.at(-1)?.code;
 
@@ -619,9 +614,14 @@ export function Studio() {
           <button type="button" disabled={!code} onClick={() => void copy()} className={button}>
             {copied ? "Copied" : "Copy"}
           </button>
-          <button type="button" disabled={!code} onClick={download} className={button}>
+          <button type="button" disabled={!code} onClick={() => downloadFile("Generated.tsx", code)} className={button}>
             Download .tsx
           </button>
+          {kit && (
+            <button type="button" onClick={() => downloadFile("brand.tsx", brandModuleSource(kit, library))} className={button}>
+              Download brand.tsx
+            </button>
+          )}
         </div>
         <textarea
           aria-label="Generated code"

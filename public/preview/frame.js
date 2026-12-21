@@ -70,13 +70,13 @@
     return h(tag, p, text);
   }
   function Logo(props) {
-    if (brand && brand.logo) return h("img", Object.assign({}, props, { src: brand.logo.src, alt: brand.logo.alt }));
-    if (brand) return h("span", Object.assign(without(props, ["src", "alt"]), { style: Object.assign({ fontWeight: 700 }, props.style) }), brand.name);
+    if (brand && brand.logo) return h("img", Object.assign(without(props, ["children"]), { src: brand.logo.src, alt: brand.logo.alt }));
+    if (brand && brand.name) return h("span", Object.assign(without(props, ["src", "alt"]), { style: Object.assign({ fontWeight: 700 }, props.style) }), brand.name);
     return placeholder("span", props, "Logo", { display: "inline-flex", padding: "0.25rem 0.75rem" });
   }
   function BrandImage(props) {
     var img = brand && Object.prototype.hasOwnProperty.call(brand.images, props.name) ? brand.images[props.name] : null;
-    if (img) return h("img", Object.assign(without(props, ["name"]), { src: img.src, alt: props.alt != null ? props.alt : img.label }));
+    if (img) return h("img", Object.assign(without(props, ["name", "children"]), { src: img.src, alt: props.alt != null ? props.alt : img.label }));
     return placeholder("div", props, String(props.name), { minHeight: "8rem", background: "color-mix(in srgb, currentColor 8%, transparent)" });
   }
   modules["@/brand"] = { Logo: Logo, BrandImage: BrandImage };

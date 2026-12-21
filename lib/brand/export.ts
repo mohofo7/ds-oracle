@@ -22,14 +22,21 @@ const brandName: string = ${str(kit.name)};
 const logo: { src: string; alt: string } | null = ${kit.logo ? `{ src: ${str(kit.logo.data)}, alt: ${str(kit.logo.alt)} }` : "null"};
 const images: Record<string, { src: string; label: string }> = ${str(images)};
 
-export function Logo({ children: _children, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
-  if (logo) return <img {...props} src={logo.src} alt={logo.alt} />;
-  return <span className={props.className} style={{ fontWeight: 700, ...props.style }}>{brandName}</span>;
+// <img> is a void element: React throws if it gets children.
+const imgProps = (props: ImgHTMLAttributes<HTMLImageElement>) => {
+  const p = { ...props };
+  delete p.children;
+  return p;
+};
+
+export function Logo(props: ImgHTMLAttributes<HTMLImageElement>) {
+  if (logo) return <img {...imgProps(props)} src={logo.src} alt={logo.alt} />;
+  return <span className={props.className} style={{ fontWeight: 700, ...props.style }}>{brandName || "Logo"}</span>;
 }
 
-export function BrandImage({ name, children: _children, ...props }: { name: ${kit.images.length ? kit.images.map((i) => str(i.name)).join(" | ") : "string"} } & ImgHTMLAttributes<HTMLImageElement>) {
+export function BrandImage({ name, ...props }: { name: ${kit.images.length ? kit.images.map((i) => str(i.name)).join(" | ") : "string"} } & ImgHTMLAttributes<HTMLImageElement>) {
   const img = images[name];
-  return img ? <img {...props} src={img.src} alt={props.alt ?? img.label} /> : null;
+  return img ? <img {...imgProps(props)} src={img.src} alt={props.alt ?? img.label} /> : null;
 }
 
 ${

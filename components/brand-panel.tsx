@@ -10,7 +10,6 @@ import { button, field, select } from "./studio-ui";
 
 const RADII: Record<Radius, string> = { none: "None", sm: "Small", md: "Medium", lg: "Large", full: "Full" };
 const FONT_IDS = Object.keys(BUILTIN_FONTS) as BuiltinFontId[];
-const UPLOAD = "upload";
 const SAME = "same";
 const label = "flex flex-col gap-1 font-bold";
 const input = `${field} p-1.5 font-normal`;
@@ -56,29 +55,39 @@ export function BrandPanel({ kit, onChange, disabled }: Props) {
   };
 
   function pickFont(target: "fontBody" | "fontHeading", value: string) {
-    if (value === UPLOAD) {
-      setFontTarget(target);
-      fontFile.current?.click();
-    } else if (value === SAME) theme({ fontHeading: undefined });
+    if (value === SAME) theme({ fontHeading: undefined });
     else if (value !== "file") theme({ [target]: { kind: "builtin", id: value as BuiltinFontId } });
   }
 
   const fontSelect = (target: "fontBody" | "fontHeading", text: string) => {
     const f = k.theme[target];
+    // Upload is a button, not an option: arrow keys on a closed select fire change and would open the file dialog.
     return (
-      <label className={label}>
-        {text}
-        <select value={fontValue(f)} onChange={(e) => pickFont(target, e.target.value)} className={select}>
-          {target === "fontHeading" && <option value={SAME}>Same as body</option>}
-          {FONT_IDS.map((id) => (
-            <option key={id} value={id}>
-              {BUILTIN_FONTS[id].label}
-            </option>
-          ))}
-          {f?.kind === "file" && <option value="file">{f.family}</option>}
-          <option value={UPLOAD}>Upload font…</option>
-        </select>
-      </label>
+      <div className="flex items-end gap-2">
+        <label className={label}>
+          {text}
+          <select value={fontValue(f)} onChange={(e) => pickFont(target, e.target.value)} className={select}>
+            {target === "fontHeading" && <option value={SAME}>Same as body</option>}
+            {FONT_IDS.map((id) => (
+              <option key={id} value={id}>
+                {BUILTIN_FONTS[id].label}
+              </option>
+            ))}
+            {f?.kind === "file" && <option value="file">{f.family}</option>}
+          </select>
+        </label>
+        <button
+          type="button"
+          aria-label={`Upload ${text.toLowerCase()}`}
+          onClick={() => {
+            setFontTarget(target);
+            fontFile.current?.click();
+          }}
+          className={button}
+        >
+          Upload font
+        </button>
+      </div>
     );
   };
 

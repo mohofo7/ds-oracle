@@ -11,6 +11,8 @@ export const RADIUS: Record<Radius, { shadcn: string; mantine: string }> = {
 export interface MantineThemeSpec {
   primaryColor: "brand";
   primaryShade: { light: number; dark: number };
+  /** Text on primary-filled components flips to black when the primary is light. */
+  autoContrast: true;
   colors: { brand: string[] };
   defaultRadius: string;
   fontFamily: string;
@@ -75,6 +77,7 @@ export function deriveTheme(theme: BrandKit["theme"]): {
     mantine: {
       primaryColor: "brand",
       primaryShade: { light: 6, dark: 4 },
+      autoContrast: true,
       colors: { brand },
       defaultRadius: RADIUS[radius].mantine,
       fontFamily: body,

@@ -32,5 +32,12 @@ it("mantine: exports a createTheme theme from @mantine/core", () => {
   expect(src).toContain('import { createTheme } from "@mantine/core"');
   expect(src).toContain("export const brandTheme = createTheme(");
   expect(src).not.toContain("export const brandCss");
+  expect(src).toContain('"autoContrast":true');
   expect(diagnostics(src)).toHaveLength(0);
+});
+
+it("Logo falls back to the text Logo when the kit has no name and no logo", () => {
+  const src = brandModuleSource({ ...emptyKit(), name: "" }, "shadcn");
+  expect(src).toContain('brandName || "Logo"');
+  expect(src).not.toContain("_children");
 });
