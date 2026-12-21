@@ -120,6 +120,24 @@ describe.each(adapters)("ChatProvider contract: $name", (a) => {
   });
 });
 
+describe("anthropic on newer models", () => {
+  it("drops temperature and forced tool choice after the first 400, and remembers it", async () => {
+    const s = newScript();
+    s.newerModel = true;
+    server.use(...anthropicHandlers(s));
+    const p = createAnthropicChat({ model: "claude-new", apiKey: KEY });
+    const r = await completeJson(p, { system: "Plan.", messages: [{ role: "user", content: "hi" }], maxTokens: 50, temperature: 0 }, Result);
+    expect(r.data).toEqual({ ok: true });
+    expect(s.seen).toHaveLength(3); // temperature rejected, forced tool rejected, then OK
+    const last = s.seen[2].body;
+    expect(last.temperature).toBeUndefined();
+    expect(last.tool_choice).toEqual({ type: "auto" });
+    expect(JSON.stringify(last.system)).toContain("calling the `result` tool");
+    await p.complete({ messages: [{ role: "user", content: "hi" }], maxTokens: 50, temperature: 0 });
+    expect(s.seen).toHaveLength(4);
+  });
+});
+
 describe("openai-compat structured fallback", () => {
   it("falls back to a JSON-only prompt when the server rejects response_format", async () => {
     const s = newScript();

@@ -1,0 +1,316 @@
+{
+  "provider": "local:Xenova/all-MiniLM-L6-v2",
+  "dimensions": 384,
+  "date": "2026-12-21T19:00:42.153Z",
+  "k": 5,
+  "recall": 0.35833333333333334,
+  "msPerQuery": 4.141579999999999,
+  "perQuery": [
+    {
+      "id": "settings-danger-zone",
+      "recall": 0,
+      "missing": [
+        "card",
+        "input",
+        "label",
+        "button",
+        "alert-dialog"
+      ],
+      "top": [
+        "form",
+        "input-otp",
+        "calendar",
+        "toggle-group",
+        "checkbox"
+      ]
+    },
+    {
+      "id": "login",
+      "recall": 0.2,
+      "missing": [
+        "card",
+        "input",
+        "label",
+        "checkbox"
+      ],
+      "top": [
+        "field",
+        "button",
+        "input-otp",
+        "message-scroller",
+        "menubar"
+      ]
+    },
+    {
+      "id": "pricing",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "badge",
+        "button"
+      ],
+      "top": [
+        "calendar",
+        "pagination",
+        "card",
+        "accordion",
+        "navigation-menu"
+      ]
+    },
+    {
+      "id": "users-table",
+      "recall": 0.25,
+      "missing": [
+        "table",
+        "badge",
+        "pagination"
+      ],
+      "top": [
+        "dropdown-menu",
+        "context-menu",
+        "command",
+        "navigation-menu",
+        "resizable"
+      ]
+    },
+    {
+      "id": "notification-prefs",
+      "recall": 0.25,
+      "missing": [
+        "label",
+        "card",
+        "separator"
+      ],
+      "top": [
+        "switch",
+        "toggle",
+        "toggle-group",
+        "checkbox",
+        "alert"
+      ]
+    },
+    {
+      "id": "faq",
+      "recall": 1,
+      "missing": [],
+      "top": [
+        "accordion",
+        "popover",
+        "dropdown-menu",
+        "bubble",
+        "item"
+      ]
+    },
+    {
+      "id": "dashboard-kpis",
+      "recall": 1,
+      "missing": [],
+      "top": [
+        "card",
+        "chart",
+        "calendar",
+        "input",
+        "carousel"
+      ]
+    },
+    {
+      "id": "command-palette",
+      "recall": 0.6666666666666666,
+      "missing": [
+        "kbd"
+      ],
+      "top": [
+        "command",
+        "context-menu",
+        "menubar",
+        "combobox",
+        "dialog"
+      ]
+    },
+    {
+      "id": "otp",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "button",
+        "card"
+      ],
+      "top": [
+        "message",
+        "input-otp",
+        "input",
+        "message-scroller",
+        "direction"
+      ]
+    },
+    {
+      "id": "booking",
+      "recall": 0.2,
+      "missing": [
+        "popover",
+        "select",
+        "textarea",
+        "button"
+      ],
+      "top": [
+        "calendar",
+        "input",
+        "input-group",
+        "spinner",
+        "sheet"
+      ]
+    },
+    {
+      "id": "file-upload",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "button",
+        "card"
+      ],
+      "top": [
+        "progress",
+        "attachment",
+        "chart",
+        "spinner",
+        "scroll-area"
+      ]
+    },
+    {
+      "id": "empty-inbox",
+      "recall": 0.5,
+      "missing": [
+        "button"
+      ],
+      "top": [
+        "empty",
+        "message",
+        "alert-dialog",
+        "message-scroller",
+        "bubble"
+      ]
+    },
+    {
+      "id": "chat",
+      "recall": 0.4,
+      "missing": [
+        "textarea",
+        "button",
+        "scroll-area"
+      ],
+      "top": [
+        "message",
+        "avatar",
+        "message-scroller",
+        "bubble",
+        "alert-dialog"
+      ]
+    },
+    {
+      "id": "app-shell",
+      "recall": 0.5,
+      "missing": [
+        "dropdown-menu",
+        "avatar"
+      ],
+      "top": [
+        "breadcrumb",
+        "collapsible",
+        "navigation-menu",
+        "menubar",
+        "sidebar"
+      ]
+    },
+    {
+      "id": "product-filters",
+      "recall": 0.25,
+      "missing": [
+        "sheet",
+        "slider",
+        "label"
+      ],
+      "top": [
+        "checkbox",
+        "switch",
+        "resizable",
+        "calendar",
+        "item"
+      ]
+    },
+    {
+      "id": "loading-profile",
+      "recall": 0.5,
+      "missing": [
+        "card"
+      ],
+      "top": [
+        "skeleton",
+        "avatar",
+        "empty",
+        "message-scroller",
+        "spinner"
+      ]
+    },
+    {
+      "id": "editor-toolbar",
+      "recall": 0.25,
+      "missing": [
+        "toggle",
+        "tooltip",
+        "separator"
+      ],
+      "top": [
+        "button",
+        "menubar",
+        "context-menu",
+        "toggle-group",
+        "sidebar"
+      ]
+    },
+    {
+      "id": "shipping-form",
+      "recall": 0.2,
+      "missing": [
+        "input",
+        "label",
+        "radio-group",
+        "button"
+      ],
+      "top": [
+        "form",
+        "native-select",
+        "select",
+        "checkbox",
+        "switch"
+      ]
+    },
+    {
+      "id": "save-toast",
+      "recall": 0,
+      "missing": [
+        "sonner",
+        "button"
+      ],
+      "top": [
+        "alert",
+        "menubar",
+        "switch",
+        "message-scroller",
+        "progress"
+      ]
+    },
+    {
+      "id": "project-tabs",
+      "recall": 0,
+      "missing": [
+        "tabs",
+        "card",
+        "avatar"
+      ],
+      "top": [
+        "switch",
+        "pagination",
+        "accordion",
+        "resizable",
+        "sheet"
+      ]
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 # Vendor Mantine's docs data and core demos into vendor/mantine at the tag matching @mantine/core in package.json.
 # Re-run to refresh; change MANTINE_COMMIT (and the @mantine/* versions) to upgrade.
 set -euo pipefail
+# Keep upstream LF line endings on Windows, where core.autocrlf=true would break frontmatter parsing.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false
 
 MANTINE_COMMIT=2dbbffe396822bd69c669bebc5604185862b86ab # tag 9.9.1
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

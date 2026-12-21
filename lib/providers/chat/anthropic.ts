@@ -17,16 +17,38 @@ export function createAnthropicChat(opts: { model: string; apiKey: string; baseU
   // Explicit baseURL so ambient ANTHROPIC_* env vars never bypass lib/config.ts.
   const client = new Anthropic({ apiKey: opts.apiKey, baseURL: opts.baseURL ?? "https://api.anthropic.com" });
 
+  // Newer models (Claude Sonnet 5.5, for one) reject sampling parameters and forced tool choice with a 400.
+  // Learn that from the first rejection and leave them out from then on, so one adapter serves old and new models.
+  let noSampling = false;
+  let autoToolChoice = false;
+  async function send<T>(make: () => Promise<T>): Promise<T> {
+    try {
+      return await make();
+    } catch (e) {
+      const msg = e instanceof Anthropic.BadRequestError ? e.message : "";
+      if (!noSampling && /temperature|top_p|top_k/.test(msg)) noSampling = true;
+      else if (!autoToolChoice && /tool_choice/.test(msg)) autoToolChoice = true;
+      else throw e;
+      return send(make);
+    }
+  }
+
+  const systemOf = (req: ChatRequest) =>
+    req.jsonSchema && autoToolChoice
+      ? [req.system, `Return your result by calling the \`${req.jsonSchema.name}\` tool exactly once.`].filter(Boolean).join("\n\n")
+      : req.system;
+
   const params = (req: ChatRequest) => ({
     model: opts.model,
     max_tokens: req.maxTokens,
-    ...(req.temperature !== undefined && { temperature: req.temperature }),
-    ...(req.system && { system: req.system }),
+    ...(req.temperature !== undefined && !noSampling && { temperature: req.temperature }),
+    ...(systemOf(req) && { system: systemOf(req) }),
     messages: req.messages.map(toApi),
-    // Structured output: a single forced tool whose input is the JSON we want.
+    // Structured output: one tool whose input is the JSON we want, forced where the model allows it.
+    // With auto choice the system prompt asks for the tool, and a plain JSON reply still parses in completeJson.
     ...(req.jsonSchema && {
       tools: [{ name: req.jsonSchema.name, description: "Return the result.", input_schema: req.jsonSchema.schema as Anthropic.Tool.InputSchema }],
-      tool_choice: { type: "tool" as const, name: req.jsonSchema.name },
+      tool_choice: autoToolChoice ? { type: "auto" as const } : { type: "tool" as const, name: req.jsonSchema.name },
     }),
   });
 
@@ -34,7 +56,7 @@ export function createAnthropicChat(opts: { model: string; apiKey: string; baseU
     id: `anthropic:${opts.model}`,
 
     async complete(req): Promise<ChatResult> {
-      const msg = await client.messages.create(params(req));
+      const msg = await send(() => client.messages.create(params(req)));
       const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
       const tool = msg.content.find((b) => b.type === "tool_use");
       return {
@@ -45,7 +67,7 @@ export function createAnthropicChat(opts: { model: string; apiKey: string; baseU
     },
 
     async *stream(req): AsyncIterable<ChatChunk> {
-      const events = await client.messages.create({ ...params(req), stream: true });
+      const events = await send(() => client.messages.create({ ...params(req), stream: true }));
       let inputTokens = 0;
       let outputTokens = 0;
       for await (const ev of events) {

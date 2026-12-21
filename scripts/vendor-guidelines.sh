@@ -2,6 +2,8 @@
 # Vendor design-system guideline pages (Carbon, GOV.UK, Primer) into vendor/guidelines/<source> at pinned commits.
 # Re-run to refresh; change a *_COMMIT to upgrade.
 set -euo pipefail
+# Keep upstream LF line endings on Windows, where core.autocrlf=true would break frontmatter parsing.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false
 
 CARBON_COMMIT=5e9cd1da43c32d3d3b991dc947b427f674da61a8
 GOVUK_COMMIT=c19043fa2ed84d06b430c7504340c889cc5099ab
@@ -20,6 +22,8 @@ vendor() {
   local dir="$TMP/$name"
   mkdir -p "$dir"
   git -C "$dir" init -q
+  # Windows: Carbon has file names with quotes outside the sparse set; let checkout skip past them.
+  git -C "$dir" config core.protectNTFS false
   git -C "$dir" remote add origin "https://github.com/$repo"
   git -C "$dir" sparse-checkout set --no-cone "${licenses[@]}" "${patterns[@]}"
   git -C "$dir" fetch -q --depth 1 origin "$commit"
