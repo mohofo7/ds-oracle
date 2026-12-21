@@ -131,3 +131,11 @@ it("revise with an image sends it on the first user message only", async () => {
   expect(seen[0].messages[0].content).toContain("attached image");
   expect(seen[0].messages[2].images).toBeUndefined();
 });
+
+it("generate with a brand sends the @/brand module in the generator system prompt", async () => {
+  const plan = { summary: "s", parts: [{ name: "n", purpose: "p", reason: "r", components: ["button"] }] };
+  const { chat, seen } = fakeChat(plan, "export default function A() { return null }");
+  for await (const _ of generate("a page", { chat, catalog, tokens, brand: { name: "Acme", hasLogo: true, images: [] } })) void _;
+  expect(seen[1].system).toContain('"@/brand"');
+  expect(seen[0].messages[0].content).toContain("Acme");
+});

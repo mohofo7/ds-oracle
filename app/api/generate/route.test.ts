@@ -90,3 +90,15 @@ it("a failed text request keeps the plain message", async () => {
   const ev = await events(await post({ prompt: "a page" }));
   expect(ev.at(-1)).toEqual({ type: "error", message: "400 bad" });
 });
+
+it("a hostile brand summary is rejected", async () => {
+  const brand = { name: "Acme", hasLogo: false, images: [] as { name: string; label: string }[] };
+  const many = Array.from({ length: 9 }, (_, i) => ({ name: `i${i}`, label: "l" }));
+  expect((await post({ prompt: "a page", brand: { ...brand, images: many } })).status).toBe(400);
+  expect((await post({ prompt: "a page", brand: { ...brand, images: [{ name: "hero", label: "x".repeat(121) }] } })).status).toBe(400);
+});
+
+it("a valid brand reaches the generator", async () => {
+  await events(await post({ prompt: "a page", brand: { name: "Acme", hasLogo: true, images: [{ name: "hero", label: "team" }] } }));
+  expect(seen[1].system).toContain('"@/brand"');
+});

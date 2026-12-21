@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BrandSummarySchema } from "@/lib/brand/kit";
 import { ConfigError } from "@/lib/config";
 import { GuidelineSettingsSchema, PlanSchema } from "@/lib/generate/prompts";
 import { generate, revise, type GenerateDeps } from "@/lib/generate/pipeline";
@@ -34,6 +35,8 @@ const Body = z.object({
   guidelines: GuidelineSettingsSchema.optional(),
   /** A screenshot or mockup to rebuild, sent with the first request and every revision. Never stored or logged. */
   image: ImageSchema.optional(),
+  /** The org's brand kit summary: name, whether there is a logo, image names and labels. Never the assets. */
+  brand: BrandSummarySchema.optional(),
 }).refine((b) => b.image || b.prompt.length >= 3);
 
 /**
@@ -50,8 +53,8 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) } }." }, { status: 400 });
-  const { provider, library, revise: rev, review: rv, guidelines: settings, image } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  const { provider, library, revise: rev, review: rv, guidelines: settings, image, brand } = parsed.data;
   const prompt = parsed.data.prompt || IMAGE_ONLY_REQUEST;
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
@@ -59,7 +62,7 @@ export async function POST(request: Request) {
   try {
     const lib = getLibrary(library);
     deps = {
-      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library),
+      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library), brand,
       guidelines: (r, p) => selectGuidelines(r, p, lib.catalog, settings ?? DEFAULT_GUIDELINES),
     };
   } catch (e) {

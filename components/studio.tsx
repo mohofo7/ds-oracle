@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { brandModuleSource } from "@/lib/brand/export";
+import { toFrameBrand } from "@/lib/brand/frame";
+import { parseKit, summarize, type BrandKit } from "@/lib/brand/kit";
 import { analyze, type Analysis } from "@/lib/client/analysis";
+import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
 import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
 import type { ChatImage } from "@/lib/providers/types";
@@ -10,7 +14,9 @@ import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
 import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
+import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
+import { button, field, off, select } from "./studio-ui";
 
 type Event =
   | { type: "plan"; plan: Plan; unknownCandidates: string[] }
@@ -29,6 +35,8 @@ interface GuidelineSettings {
 const DEFAULT_GUIDELINES: GuidelineSettings = { builtin: true, sources: [], custom: "" };
 const GUIDELINES_KEY = "dso-guidelines";
 const MAX_CUSTOM = 4000;
+/** The brand kit, kept in this tab only. */
+const BRAND_KEY = "dso-brand";
 
 interface Turn {
   role: "user" | "assistant";
@@ -50,12 +58,7 @@ interface Version {
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
 
-// Poster theme (app/theme): square corners, 2px ink rules, one accent. Focus rings come from the theme.
-const off = "disabled:cursor-not-allowed disabled:opacity-40";
-const button = `inline-flex cursor-pointer items-center gap-1.5 border-2 border-ink bg-paper px-2.5 py-1 text-[0.8125rem] font-bold text-ink transition-colors duration-200 hover:bg-ink hover:text-paper aria-pressed:bg-ink aria-pressed:text-paper disabled:hover:bg-paper disabled:hover:text-ink ${off}`;
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
-const field = "border-2 border-ink bg-white p-2.5 text-ink placeholder:text-ink/60 focus-visible:outline-offset-0";
-const select = `border-2 border-ink bg-white px-1.5 py-1 font-normal text-ink ${off}`;
 const checkbox = "size-4 accent-accent";
 /** Title bar of each studio column. */
 const bar = "flex min-h-12 flex-wrap items-center gap-2 border-b-2 border-ink px-4 py-2";
@@ -120,6 +123,9 @@ export function Studio() {
   const [usedGuidelines, setUsedGuidelines] = useState<UsedGuideline[]>([]);
   const [settings, setSettings] = useState<GuidelineSettings>(DEFAULT_GUIDELINES);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [kit, setKit] = useState<BrandKit | null>(null);
+  const [brandOpen, setBrandOpen] = useState(false);
+  const frameBrand = useMemo(() => (kit ? toFrameBrand(kit) : null), [kit]);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [mentions, setMentions] = useState<Selection[]>([]);
@@ -141,6 +147,10 @@ export function Studio() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (saved) setSettings({ builtin: saved.builtin ?? true, sources: (saved.sources ?? []).filter((s) => CORPUS_IDS.includes(s)), custom: String(saved.custom ?? "").slice(0, MAX_CUSTOM) });
     } catch {}
+    try {
+      const stored = sessionStorage.getItem(BRAND_KEY);
+      if (stored) setKit(parseKit(stored));
+    } catch {} // bad stored data: no kit
   }, []);
 
   useEffect(() => {
@@ -159,6 +169,17 @@ export function Studio() {
     sessionStorage.setItem(GUIDELINES_KEY, JSON.stringify(next));
   }
 
+  /** `next` is already validated by the panel. A full storage keeps the kit for this page only. */
+  function updateKit(next: BrandKit | null) {
+    setKit(next);
+    try {
+      if (next) sessionStorage.setItem(BRAND_KEY, JSON.stringify(next));
+      else sessionStorage.removeItem(BRAND_KEY);
+    } catch {
+      setError("Couldn't store the brand kit in this tab (storage is full). It stays active until you reload.");
+    }
+  }
+
   const guidelineBody = () => ({ builtin: settings.builtin, sources: settings.sources, custom: settings.custom.trim() || undefined });
 
   /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
@@ -166,13 +187,13 @@ export function Studio() {
     const id = ++checkId.current;
     let a: Analysis;
     try {
-      a = await analyze(c, library, { ux: settings.builtin });
+      a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [] });
     } catch {
       a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
     const r = await preview.current!.render(a.annotated);
     if (r.phase === "superseded" || id !== checkId.current) return null;
-    const all = [...a.problems, ...renderProblems(r)];
+    const all = [...a.problems, ...renderProblems(r, { skipContrast: !!kit })];
     setUsed(a.used);
     setProblems(all);
     return all;
@@ -215,7 +236,7 @@ export function Studio() {
       let req = request;
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
-      const body = { provider: provider || undefined, library, guidelines: guidelineBody() };
+      const body = { provider: provider || undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -304,13 +325,6 @@ export function Studio() {
     await navigator.clipboard.writeText(code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
-  }
-
-  function download() {
-    const url = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: "Generated.tsx" });
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   const reasonFor = (name: string) => plan?.parts.filter((p) => p.components.includes(name)).map((p) => `${p.name}: ${p.reason}`) ?? [];
@@ -488,7 +502,14 @@ export function Studio() {
                   ▾
                 </span>
               </button>
+              <button type="button" aria-expanded={brandOpen} aria-controls="brand-menu" onClick={() => setBrandOpen(!brandOpen)} className={button}>
+                Brand
+                <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${brandOpen ? "rotate-180" : ""}`}>
+                  ▾
+                </span>
+              </button>
             </div>
+            {brandOpen && <BrandPanel kit={kit} onChange={updateKit} disabled={!!busy} />}
             {menuOpen && (
               <div id="guidelines-menu" className="flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.875rem]">
                 <label className="flex items-center gap-2">
@@ -593,9 +614,14 @@ export function Studio() {
           <button type="button" disabled={!code} onClick={() => void copy()} className={button}>
             {copied ? "Copied" : "Copy"}
           </button>
-          <button type="button" disabled={!code} onClick={download} className={button}>
+          <button type="button" disabled={!code} onClick={() => downloadFile("Generated.tsx", code)} className={button}>
             Download .tsx
           </button>
+          {kit && (
+            <button type="button" onClick={() => downloadFile("brand.tsx", brandModuleSource(kit, library))} className={button}>
+              Download brand.tsx
+            </button>
+          )}
         </div>
         <textarea
           aria-label="Generated code"
@@ -622,6 +648,7 @@ export function Studio() {
         key={library}
         ref={preview}
         library={library}
+        brand={frameBrand}
         selecting={selecting}
         onSelect={(s) => setMentions((all) => (all.some((x) => x.line === s.line && x.name === s.name) ? all : [...all, s]))}
       />

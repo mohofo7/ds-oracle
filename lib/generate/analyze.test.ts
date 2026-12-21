@@ -33,3 +33,9 @@ export default function X() { return null }`;
     hasDefaultExport: true,
   });
 });
+
+it("analyzeImports accepts @/brand for both libraries", () => {
+  for (const id of ["shadcn", "mantine"] as const) {
+    expect(analyzeImports('import { Logo } from "@/brand"', { ...catalog, id }).unknown).toEqual([]);
+  }
+});
