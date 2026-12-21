@@ -460,6 +460,9 @@ Results so far:
 
 ## License
 
+The project's own code is [MIT licensed](LICENSE). Component data and guideline text derived from other projects
+keep their original licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 shadcn/ui and Mantine are MIT licensed; their licenses are copied to `vendor/shadcn/LICENSE.md` and
 `vendor/mantine/LICENSE` by `pnpm vendor`.
 
