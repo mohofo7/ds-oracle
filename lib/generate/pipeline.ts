@@ -1,3 +1,4 @@
+import type { BrandSummary } from "../brand/kit";
 import type { Catalog, ComponentRecord, Tokens } from "../catalog";
 import type { UsedGuideline } from "../guidelines/types";
 import type { ActiveGuidelines } from "../server/guidelines";
@@ -20,6 +21,8 @@ export interface GenerateDeps {
   search?: (query: string, k: number) => Promise<string[]>;
   /** Guidelines for the generator prompt; a failure here means no guidelines, never a failed turn. */
   guidelines?: (request: string, plan: Plan) => Promise<ActiveGuidelines>;
+  /** The org's brand kit summary (names and labels only); absent means today's prompts, byte for byte. */
+  brand?: BrandSummary;
 }
 
 const usedGuidelines = (gl: ActiveGuidelines | undefined): UsedGuideline[] =>
@@ -58,7 +61,7 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   const hints = deps.search ? await deps.search(request, 10).catch(() => []) : [];
   const planned = await completeJson(
     deps.chat,
-    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints, !!image), images }], maxTokens: 1500, temperature: 0 },
+    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints, !!image, deps.brand), images }], maxTokens: 1500, temperature: 0 },
     PlanSchema,
     "ui_plan",
   );
@@ -73,7 +76,7 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   const t1 = performance.now();
   let reply = "";
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
     messages: [{ role: "user", content: generatorUser(request, plan, !!image), images }],
     maxTokens: 8000,
     temperature: 0.2,
@@ -108,7 +111,7 @@ export async function* revise(
   let reply = "";
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens, gl),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
     messages: [
       { role: "user", content: generatorUser(request, clean, !!image), images: image && [image] },
       { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },
