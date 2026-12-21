@@ -14,7 +14,7 @@ generated UI is a fixed example; the flow and the checks are real.</sub>
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -254,6 +254,48 @@ compiler, `TooltipProvider`, `Toaster`; Mantine: its stylesheet and `MantineProv
 results (rendered, compile error, runtime error) come back via `postMessage`. The page has
 mobile/tablet/desktop viewports and a light/dark switch.
 
+## Brand kit
+
+Generated designs can look like your organization's product. The studio's Brand panel builds a kit: org
+name, primary color, radius, body and heading fonts, a logo, and up to 8 images with a one-line label each.
+The kit lives in the browser tab only (`sessionStorage`, key `dso-brand`); there are no accounts and no server
+storage. To share a brand, "Export kit" downloads `<org>-brand-kit.json` and a teammate uses "Import kit". "Clear"
+removes it.
+
+- **How it applies**: generated code stays brand-neutral. It uses token names as before and imports `Logo`
+  and `BrandImage` from the virtual module `@/brand`. The preview frame receives the kit by `postMessage`,
+  overrides the library theme (shadcn: CSS variables for primary, ring, radius and fonts, light and dark;
+  Mantine: a `createTheme` palette derived from the primary color) and fills `@/brand`. Changing or clearing
+  the kit re-skins existing designs without calling the model. A `<BrandImage name="x" />` whose image no
+  longer exists renders a placeholder showing its name; `<Logo />` without a logo shows the org name.
+- **What the model sees**: only the org name, whether there is a logo, and each image's name and label. Colors,
+  fonts and image data never leave the browser. The labels are quoted as descriptions, not instructions.
+  Without a kit the prompts are unchanged, so evals stay comparable.
+- **Mantine color rule**: with a kit, the style rules tell the model to leave `color` unset on primary actions
+  and accents so they take the brand color, and to use named colors only for meaning (red for danger, green
+  for success, yellow for warning).
+- **Contrast**: the text color on primary flips to black or white, whichever contrasts more, and the panel
+  warns when the primary color has less than 3:1 contrast against the background. With a kit, axe
+  `color-contrast` violations are not sent to the model (it can't change the brand color), but the preview's
+  status line still counts them.
+- **Kit file**: JSON, `version: 1`, at most 2 MB. `name` up to 60 characters. `theme` has `primary` (`#rrggbb`),
+  `radius` (`none`, `sm`, `md`, `lg`, `full`), `fontBody` and optional `fontHeading`, each either a built-in
+  (`sans`, `serif`, `rounded`, `mono`) or a font file (`family` plus a data URL). Optional `logo` (`data`,
+  `alt` up to 120 characters). `images`: up to 8 of `{ name, label, data }`, with unique lowercase names
+  (`/^[a-z][a-z0-9-]{0,31}$/`) and labels up to 120 characters. All files are base64 `data:` URLs: images PNG,
+  JPEG, WebP or GIF (the logo may also be SVG); fonts WOFF2, WOFF or TTF. Import validates everything and
+  rejects other URLs, bad types, duplicates or oversize files with a message, leaving the current kit
+  unchanged.
+- **Export**: with a kit active, "Download .tsx" saves `Generated.tsx` and `brand.tsx`. `brand.tsx` implements
+  `@/brand` with the assets inline and exports the theme. Map `@/brand` to it (a `paths` entry in
+  `tsconfig.json`), then wire the theme:
+  - shadcn/ui: add the exported `brandCss` string after your shadcn theme CSS (a global stylesheet or a
+    `<style>` tag in the root layout).
+  - Mantine: pass `brandTheme` to `<MantineProvider theme={brandTheme}>`. With uploaded fonts, also add
+    `brandFontCss` to a global stylesheet or `<style>` tag.
+- **Limits**: the gallery and the evals ignore kits. The logo may be SVG; images may not. No custom icon sets
+  (icons stay lucide or Tabler-style). A new tab starts without a kit until you import it.
+
 ## Validation and repair
 
 Every result is checked in the browser before the user sees it as done:
@@ -286,7 +328,7 @@ When no mechanical problem is left, UX lint and the guideline review also feed t
   each JSX element; the code you see is unchanged.
 - **Components used**, with links to their docs and the planner's reason for each.
 - **History**: a version per turn, "Save version" for manual edits, and restore.
-- **Export**: copy the code or download `Generated.tsx`.
+- **Export**: copy the code or download `Generated.tsx` (plus `brand.tsx` with a [brand kit](#brand-kit)).
 - **Library and model switchers.**
 - **Access code** field when the server requires one (see below).
 
