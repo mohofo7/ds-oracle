@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { vendorCompilerOptions } from "../ingest/props";
+import { BRAND_DTS_PATH, BRAND_MODULE, brandDts } from "../brand/module";
 import { LIBRARIES, type LibraryId } from "../libraries";
 import { USER_FILE, type TypeBundle } from "./typecheck";
 
@@ -88,6 +89,10 @@ ${icons.map((n) => `export declare const ${n}: LucideIcon;`).join("\n")}
 `;
   const from = id === "shadcn" ? vendor : root;
   resolveFrom(path.join(from, "x.ts"), lucide, files[lucide]);
+  // Kit-less default; the checker swaps in the kit's image names per call.
+  files[BRAND_DTS_PATH] = brandDts([]);
+  resolveFrom(path.join(from, "x.ts"), BRAND_DTS_PATH, files[BRAND_DTS_PATH]);
+  resolutions[`${USER_FILE}|${BRAND_MODULE}`] = BRAND_DTS_PATH;
 
   // What generated code may import.
   for (const spec of [...extra, "react/jsx-runtime", ...(id === "mantine" ? ["@mantine/core"] : [])]) {
