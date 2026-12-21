@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "name": "Acme",
+  "theme": { "primary": "#1e3a8a", "radius": "lg", "fontBody": { "kind": "builtin", "id": "sans" } },
+  "logo": { "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "alt": "Acme logo" },
+  "images": [{ "name": "hero", "label": "The Acme team at work", "data": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" }]
+}

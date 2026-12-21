@@ -27,16 +27,23 @@ export async function prepareImage(file: File): Promise<ChatImage> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error("Couldn't read the image.");
   });
-  const { width, height } = fitSize(bitmap.width, bitmap.height);
-  if (width === bitmap.width && file.size <= KEEP_BYTES) {
+  if (fitSize(bitmap.width, bitmap.height).width === bitmap.width && file.size <= KEEP_BYTES) {
     bitmap.close();
     return { mediaType: file.type as ImageMediaType, data: await base64(file) };
   }
+  return { mediaType: "image/jpeg", data: await base64(await encodeScaled(bitmap, MAX_EDGE, "image/jpeg")) };
+}
+
+/** Scale the long edge down to `max` and re-encode; closes the bitmap. The blob's type may differ where the browser can't encode `type`. */
+export async function encodeScaled(bitmap: ImageBitmap, max: number, type: "image/jpeg" | "image/webp"): Promise<Blob> {
+  const { width, height } = fitSize(bitmap.width, bitmap.height, max);
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff"; // JPEG has no transparency: transparent areas would turn black.
-  ctx.fillRect(0, 0, width, height);
+  if (type === "image/jpeg") {
+    ctx.fillStyle = "#fff"; // JPEG has no transparency: transparent areas would turn black.
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
-  return { mediaType: "image/jpeg", data: await base64(await canvas.convertToBlob({ type: "image/jpeg", quality: 0.9 })) };
+  return canvas.convertToBlob({ type, quality: 0.9 });
 }

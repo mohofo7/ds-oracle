@@ -179,3 +179,35 @@ test("image: attach shows a thumbnail, an image-only request generates, revision
   await expect(page.getByAltText("Attached image")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Attach image" })).toBeVisible();
 });
+
+test("brand: import a kit, the preview uses the logo and theme, clearing keeps the design rendering", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "Brand" }).click();
+  await page.getByLabel("Kit file").setInputFiles("tests/e2e/brand-kit.fixture.json");
+  await expect(page.getByLabel("Organization name")).toHaveValue("Acme");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("hero");
+
+  await page.getByLabel("Generated code").fill(`import { BrandImage, Logo } from "@/brand"
+
+export default function Landing() {
+  return (
+    <main className="flex flex-col gap-4 p-6">
+      <Logo className="h-8" />
+      <BrandImage name="hero" className="w-full" />
+    </main>
+  )
+}
+`);
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(frame.locator('img[alt="Acme logo"]')).toBeVisible();
+  await expect(frame.locator('img[alt="The Acme team at work"]')).toBeVisible();
+  await expect.poll(() => frame.locator("html").evaluate((el) => getComputedStyle(el).getPropertyValue("--primary").trim())).toBe("#1e3a8a");
+
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(page.getByLabel("Organization name")).toHaveValue("");
+  await expect(frame.getByRole("img", { name: "Logo" })).toBeVisible();
+  await expect(frame.getByRole("img", { name: "hero" })).toBeVisible();
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview.getByRole("status")).toHaveText(/^rendered/);
+  await expect(preview.getByRole("alert")).toHaveCount(0);
+});
