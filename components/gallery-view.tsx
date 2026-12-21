@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toFrameBrand } from "@/lib/brand/frame";
 import type { GalleryEntry } from "@/lib/gallery";
 import { groupBySource, SOURCE_LABELS } from "@/lib/guidelines/types";
 import { LIBRARIES } from "@/lib/libraries";
@@ -17,6 +18,7 @@ export function GalleryView({ entries }: { entries: GalleryEntry[] }) {
   const [attempt, setAttempt] = useState(entry.attempts.length - 1);
   const preview = useRef<PreviewHandle>(null);
   const shown = entry.attempts[Math.min(attempt, entry.attempts.length - 1)];
+  const frameBrand = useMemo(() => (entry.brand ? toFrameBrand(entry.brand) : null), [entry.brand]);
 
   useEffect(() => {
     void preview.current?.render(shown.code);
@@ -38,6 +40,7 @@ export function GalleryView({ entries }: { entries: GalleryEntry[] }) {
                 className={`w-full rounded-md border p-2 text-left text-sm ${e.id === entry.id ? "border-zinc-900 dark:border-zinc-100" : "border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"} ${focusRing}`}
               >
                 {e.prompt}
+                {e.brand && <span className="ml-1 font-bold">· {e.brand.name} brand</span>}
                 <span className="mt-1 block text-xs text-zinc-600 dark:text-zinc-400">
                   {LIBRARIES[e.library].title} · {e.provider} · problems {e.attempts.map((a) => a.problems.length).join(" → ")}
                 </span>
@@ -111,7 +114,7 @@ export function GalleryView({ entries }: { entries: GalleryEntry[] }) {
         </pre>
       </section>
 
-      <Preview key={entry.library} ref={preview} library={entry.library} />
+      <Preview key={entry.library} ref={preview} library={entry.library} brand={frameBrand} />
     </div>
   );
 }

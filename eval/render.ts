@@ -17,6 +17,7 @@ import { dataDirOf } from "../lib/retrieve";
 import { normalizeImports } from "../lib/ingest/extract";
 import { PREVIEW_CSP } from "../lib/preview-csp";
 import type { GenerationRun } from "./metrics";
+import type { FrameBrand } from "../lib/brand/frame";
 
 const PUBLIC = path.resolve("public");
 const RESULTS = path.resolve("eval/results");
@@ -66,6 +67,10 @@ export async function createRenderer(library: LibraryId = "shadcn") {
     async render(code: string): Promise<Omit<RenderResult, "id">> {
       id += 1;
       return (await page.evaluate(`window.__renderOnce(${id}, ${JSON.stringify(code)})`)) as Omit<RenderResult, "id">;
+    },
+    /** Apply a brand kit (theme and @/brand assets) to later renders, or null for the library's default look. */
+    async setBrand(brand: FrameBrand | null) {
+      await page.evaluate(`window.postMessage({ type: "brand", brand: ${JSON.stringify(brand)} }, "*")`);
     },
     async close() {
       await browser.close();
