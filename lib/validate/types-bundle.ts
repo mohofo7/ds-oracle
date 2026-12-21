@@ -33,10 +33,14 @@ export function buildTypeBundle(root: string, id: LibraryId = "shadcn"): TypeBun
   }
 
   // Real path to virtual path: /node_modules/<pkg>/..., /ui/<name>.d.ts, /ts-lib/<lib>.
-  const libDir = path.dirname(ts.getDefaultLibFilePath(options));
-  const virt = (real: string): string | undefined => {
+  // Compare with forward slashes: on Windows the compiler reports C:/... while path.join gives C:\...
+  const posix = (p: string) => p.replace(/\\/g, "/");
+  const libDir = posix(path.dirname(ts.getDefaultLibFilePath(options)));
+  const uiDirPosix = posix(uiDir);
+  const virt = (fileName: string): string | undefined => {
+    const real = posix(fileName);
     if (real.startsWith(libDir)) return `/ts-lib/${path.basename(real)}`;
-    if (real.startsWith(uiDir)) return `/ui/${path.basename(real).replace(/\.tsx$/, ".d.ts")}`;
+    if (real.startsWith(uiDirPosix)) return `/ui/${path.basename(real).replace(/\.tsx$/, ".d.ts")}`;
     const m = real.match(/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?(.+)$/);
     return m ? `/node_modules/${m[1]}` : undefined;
   };

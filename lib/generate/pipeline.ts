@@ -25,6 +25,9 @@ export interface GenerateDeps {
   brand?: BrandSummary;
 }
 
+// Room for a long file plus the thinking that newer models (Claude Sonnet 5.5) do by default within max_tokens.
+const GENERATOR_MAX_TOKENS = 16000;
+
 const usedGuidelines = (gl: ActiveGuidelines | undefined): UsedGuideline[] =>
   (gl ? [...gl.builtin, ...gl.retrieved] : []).map(({ id, source, page, heading, url }) => ({ id, source, page, heading, url }));
 
@@ -78,7 +81,7 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   for await (const chunk of deps.chat.stream({
     system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
     messages: [{ role: "user", content: generatorUser(request, plan, !!image), images }],
-    maxTokens: 8000,
+    maxTokens: GENERATOR_MAX_TOKENS,
     temperature: 0.2,
   })) {
     if (chunk.type === "text") {
@@ -117,7 +120,7 @@ export async function* revise(
       { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },
       { role: "user", content: `${feedback}\n\nReply with the full updated file in one \`\`\`tsx block.` },
     ],
-    maxTokens: 8000,
+    maxTokens: GENERATOR_MAX_TOKENS,
     temperature: 0.2,
   })) {
     if (chunk.type === "text") {

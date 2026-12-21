@@ -2,6 +2,8 @@
 # Vendor shadcn/ui (new-york-v4 registry, docs, examples, theme) into vendor/shadcn at a pinned commit.
 # Re-run to refresh; change SHADCN_COMMIT to upgrade.
 set -euo pipefail
+# Keep upstream LF line endings on Windows, where core.autocrlf=true would break frontmatter parsing.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=false
 
 SHADCN_COMMIT=c666d3cf934de461faf5ebfb24717cf06ab3bbd5
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

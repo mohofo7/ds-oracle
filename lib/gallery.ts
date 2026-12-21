@@ -1,3 +1,4 @@
+import type { BrandKit } from "./brand/kit";
 import type { UsedGuideline } from "./guidelines/types";
 import type { Plan } from "./generate/prompts";
 import type { LibraryId } from "./libraries";
@@ -16,6 +17,8 @@ export interface GalleryEntry {
   attempts: { code: string; problems: Problem[] }[];
   /** Guideline setting (off, builtin, builtin+carbon, ...) and the guidelines the generator was given. Older entries have none. */
   guidelines?: { label: string; used: UsedGuideline[] };
+  /** The brand kit the run was generated with (pnpm gallery --brand); the preview applies it. */
+  brand?: BrandKit;
   tokens: { input: number; output: number };
   ms: number;
 }

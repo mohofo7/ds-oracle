@@ -1,0 +1,309 @@
+{
+  "provider": "local:Xenova/all-MiniLM-L6-v2",
+  "dimensions": 384,
+  "date": "2026-12-21T19:00:43.883Z",
+  "k": 5,
+  "recall": 0.38583333333333336,
+  "msPerQuery": 4.4239850000000045,
+  "perQuery": [
+    {
+      "id": "settings-danger-zone",
+      "recall": 0,
+      "missing": [
+        "card",
+        "text-input",
+        "button",
+        "modal"
+      ],
+      "top": [
+        "password-input",
+        "fieldset",
+        "phone-input",
+        "mask-input",
+        "close-button"
+      ]
+    },
+    {
+      "id": "login",
+      "recall": 0.4,
+      "missing": [
+        "card",
+        "text-input",
+        "checkbox"
+      ],
+      "top": [
+        "button",
+        "pin-input",
+        "password-input",
+        "autocomplete",
+        "alert"
+      ]
+    },
+    {
+      "id": "pricing",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "badge",
+        "button"
+      ],
+      "top": [
+        "title",
+        "ring-progress",
+        "multi-select",
+        "card",
+        "tour"
+      ]
+    },
+    {
+      "id": "users-table",
+      "recall": 0.5,
+      "missing": [
+        "table",
+        "badge"
+      ],
+      "top": [
+        "menu",
+        "list",
+        "pagination",
+        "action-bar",
+        "toolbar"
+      ]
+    },
+    {
+      "id": "notification-prefs",
+      "recall": 0,
+      "missing": [
+        "switch",
+        "card",
+        "divider"
+      ],
+      "top": [
+        "notification",
+        "alert",
+        "toggle",
+        "hue-slider",
+        "alpha-slider"
+      ]
+    },
+    {
+      "id": "faq",
+      "recall": 1,
+      "missing": [],
+      "top": [
+        "accordion",
+        "spoiler",
+        "autocomplete",
+        "mentions",
+        "textarea"
+      ]
+    },
+    {
+      "id": "dashboard-kpis",
+      "recall": 1,
+      "missing": [],
+      "top": [
+        "card",
+        "stat",
+        "ring-progress",
+        "semi-circle-progress",
+        "badge"
+      ]
+    },
+    {
+      "id": "command-palette",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "modal",
+        "text-input"
+      ],
+      "top": [
+        "menu",
+        "pagination",
+        "multi-select",
+        "kbd",
+        "color-input"
+      ]
+    },
+    {
+      "id": "otp",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "button",
+        "card"
+      ],
+      "top": [
+        "code",
+        "pin-input",
+        "phone-input",
+        "qr-code",
+        "mask-input"
+      ]
+    },
+    {
+      "id": "booking",
+      "recall": 0,
+      "missing": [
+        "select",
+        "textarea",
+        "button",
+        "popover"
+      ],
+      "top": [
+        "timeline",
+        "copy-button",
+        "stat",
+        "marquee",
+        "divider"
+      ]
+    },
+    {
+      "id": "file-upload",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "button",
+        "card"
+      ],
+      "top": [
+        "progress",
+        "file-input",
+        "download-trigger",
+        "file-button",
+        "loader"
+      ]
+    },
+    {
+      "id": "empty-inbox",
+      "recall": 0.5,
+      "missing": [
+        "button"
+      ],
+      "top": [
+        "empty-state",
+        "notification",
+        "alert",
+        "loader",
+        "phone-input"
+      ]
+    },
+    {
+      "id": "chat",
+      "recall": 0.25,
+      "missing": [
+        "textarea",
+        "button",
+        "scroll-area"
+      ],
+      "top": [
+        "avatar",
+        "dialog",
+        "alert",
+        "persona",
+        "modal"
+      ]
+    },
+    {
+      "id": "app-shell",
+      "recall": 0.4,
+      "missing": [
+        "nav-link",
+        "breadcrumbs",
+        "avatar"
+      ],
+      "top": [
+        "menu",
+        "app-shell",
+        "burger",
+        "toolbar",
+        "menubar"
+      ]
+    },
+    {
+      "id": "product-filters",
+      "recall": 1,
+      "missing": [],
+      "top": [
+        "checkbox",
+        "drawer",
+        "overflow-list",
+        "range-slider",
+        "phone-input"
+      ]
+    },
+    {
+      "id": "loading-profile",
+      "recall": 0.5,
+      "missing": [
+        "card"
+      ],
+      "top": [
+        "empty-state",
+        "skeleton",
+        "persona",
+        "avatar",
+        "affix"
+      ]
+    },
+    {
+      "id": "editor-toolbar",
+      "recall": 0,
+      "missing": [
+        "action-icon",
+        "tooltip",
+        "segmented-control"
+      ],
+      "top": [
+        "toolbar",
+        "text",
+        "button",
+        "action-bar",
+        "menubar"
+      ]
+    },
+    {
+      "id": "shipping-form",
+      "recall": 0,
+      "missing": [
+        "text-input",
+        "select",
+        "radio",
+        "button"
+      ],
+      "top": [
+        "phone-input",
+        "native-select",
+        "combobox-popover",
+        "combobox",
+        "checkbox"
+      ]
+    },
+    {
+      "id": "save-toast",
+      "recall": 0.5,
+      "missing": [
+        "button"
+      ],
+      "top": [
+        "notification",
+        "alert",
+        "indicator",
+        "progress",
+        "dialog"
+      ]
+    },
+    {
+      "id": "project-tabs",
+      "recall": 0.3333333333333333,
+      "missing": [
+        "card",
+        "avatar"
+      ],
+      "top": [
+        "switch",
+        "tabs",
+        "pagination",
+        "table-of-contents",
+        "tour"
+      ]
+    }
+  ]
+}

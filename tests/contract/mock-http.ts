@@ -15,6 +15,8 @@ export interface Script {
   failWith?: number;
   /** Status to fail with when a message carries an image (a model without vision). */
   rejectImages?: number;
+  /** Anthropic: answer 400 to temperature and to forced tool choice, as Claude Sonnet 5.5 does. */
+  newerModel?: boolean;
 }
 
 export const newScript = (): Script => ({ text: "Hello world", json: [{ ok: true }], usage: { input: 11, output: 7 }, seen: [] });
@@ -39,8 +41,11 @@ export function anthropicHandlers(s: Script, base = "https://api.anthropic.com")
     http.post(`${base}/v1/messages`, async ({ request }) => {
       const body = await record(s, request);
       if (s.failWith) return HttpResponse.json({ type: "error", error: { type: "authentication_error", message: "bad key" } }, { status: s.failWith });
+      const badRequest = (message: string) => HttpResponse.json({ type: "error", error: { type: "invalid_request_error", message } }, { status: 400 });
+      if (s.newerModel && body.temperature !== undefined) return badRequest("temperature: Extra inputs are not permitted");
+      if (s.newerModel && (body.tool_choice as { type?: string } | undefined)?.type === "tool") return badRequest('tool_choice: type "tool" and "any" are not supported for this model.');
       const structured = Boolean(body.tool_choice);
-      const tool = (body.tool_choice as { name?: string } | undefined)?.name;
+      const tool = (body.tool_choice as { name?: string } | undefined)?.name ?? (body.tools as { name: string }[] | undefined)?.[0]?.name;
       const out = structured ? nextJson(s) : s.text;
       const usage = { input_tokens: s.usage.input, output_tokens: s.usage.output };
       if (!body.stream) {

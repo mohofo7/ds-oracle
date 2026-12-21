@@ -19,6 +19,10 @@ import { formatProblems, isMechanical, renderProblems, type Problem } from "../l
 import { createTypechecker } from "../lib/validate/typecheck";
 import { buildTypeBundle } from "../lib/validate/types-bundle";
 import { createRenderer } from "./render";
+import type { BrandKit } from "../lib/brand/kit";
+import { summarize } from "../lib/brand/kit";
+import { toFrameBrand } from "../lib/brand/frame";
+import { brandDts } from "../lib/brand/module";
 
 const readJson = <T>(p: string): T => JSON.parse(fs.readFileSync(p, "utf8")) as T;
 
@@ -26,12 +30,14 @@ export interface GuidelineEval { settings: GuidelineSettings; off: boolean }
 export type Review = (code: string, request: string, plan: Plan) => Promise<{ problems: Problem[]; usage: { input: number; output: number } }>;
 
 /** The configured chat provider, the library's data, search hints when an index exists, and the app's checks. With `off`, repo guidelines are excluded too. */
-export async function setup(library: LibraryId, guidelines: GuidelineEval = { settings: { builtin: true, sources: [] }, off: false }) {
+export async function setup(library: LibraryId, guidelines: GuidelineEval = { settings: { builtin: true, sources: [] }, off: false }, brand?: BrandKit) {
   const catalog = { id: library, ...readJson<Catalog>(path.join(dataDirOf(library), "components.json")) };
   const tokens = readJson<Tokens>(path.join(dataDirOf(library), "tokens.json"));
   const chat = createChatProvider(loadChatConfig());
   const typecheck = createTypechecker(ts, buildTypeBundle(process.cwd(), library));
   const renderer = await createRenderer(library);
+  if (brand) await renderer.setBrand(toFrameBrand(brand));
+  const brandTypes = brand ? { brandDts: brandDts(brand.images.map((i) => i.name)) } : {};
   let search: GenerateDeps["search"];
   try {
     const r = createRetriever(createEmbeddingProvider(loadEmbedConfig()), dataDirOf(library));
@@ -42,7 +48,7 @@ export async function setup(library: LibraryId, guidelines: GuidelineEval = { se
   const { settings, off } = guidelines;
   const select = (request: string, plan: Plan) => selectGuidelines(request, plan, catalog, settings, { includeCustom: !off });
   const validate = async (code: string): Promise<Problem[]> => [
-    ...lint(code, catalog), ...typecheck(code), ...renderProblems(await renderer.render(code)), ...(settings.builtin ? uxLint(code, library) : []),
+    ...lint(code, catalog), ...typecheck(code, brandTypes), ...renderProblems(await renderer.render(code)), ...(settings.builtin ? uxLint(code, library) : []),
   ];
   const review: Review = async (code, request, plan) => {
     const r = await reviewCode(code, request, await select(request, plan), chat);
@@ -55,7 +61,7 @@ export async function setup(library: LibraryId, guidelines: GuidelineEval = { se
     const r = await reviewCode(final, request, builtinOnly, chat);
     return { uxFirst: uxLint(first, library).length, uxFinal: uxLint(final, library).length, reviewFinal: r.problems.length, usage: r.usage };
   };
-  return { deps: { chat, catalog, tokens, search, guidelines: select } satisfies GenerateDeps, validate, review, yardstick, close: () => renderer.close() };
+  return { deps: { chat, catalog, tokens, search, guidelines: select, ...(brand && { brand: summarize(brand) }) } satisfies GenerateDeps, validate, review, yardstick, close: () => renderer.close() };
 }
 
 export interface Attempt {
