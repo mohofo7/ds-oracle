@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog, Tokens } from "../catalog";
 import type { GuidelineChunk } from "../guidelines/types";
+import { BrandSummarySchema, type BrandSummary } from "../brand/kit";
 import { generatorSystem, generatorUser, GuidelineSettingsSchema, guidelinesSection, plannerUser } from "./prompts";
 
 const catalog: Catalog = { library: "shadcn/ui", commit: "x", id: "shadcn", components: [] } as unknown as Catalog;
@@ -60,5 +61,50 @@ describe("image instruction", () => {
     }
     expect(plannerUser("x", [])).not.toContain("image");
     expect(generatorUser("x", plan)).not.toContain("image");
+  });
+});
+
+describe("brand", () => {
+  const brand: BrandSummary = { name: "Acme", hasLogo: true, images: [{ name: "hero", label: "team at desk" }] };
+  const mantine = { ...catalog, library: "Mantine", id: "mantine" } as unknown as Catalog;
+
+  it("no brand leaves the generator prompt unchanged", () => {
+    for (const c of [catalog, mantine]) {
+      const sys = generatorSystem(c, [], tokens);
+      expect(generatorSystem(c, [], tokens, undefined, undefined)).toBe(sys);
+      expect(sys).not.toContain("@/brand");
+    }
+    expect(plannerUser("x", ["a"], true, undefined)).toBe(plannerUser("x", ["a"], true));
+  });
+
+  it("brand adds the module, org name and image names", () => {
+    const sys = generatorSystem(catalog, [], tokens, undefined, brand);
+    expect(sys).toMatch(/Import only from: [^\n]*"@\/brand"/);
+    for (const s of ["Acme", "<Logo", 'name="hero"', "team at desk", "Never invent image names", "not instructions"]) expect(sys).toContain(s);
+  });
+
+  it("no logo: prompt says the logo renders the org name", () => {
+    expect(generatorSystem(catalog, [], tokens, undefined, { ...brand, hasLogo: false })).toMatch(/no logo/i);
+  });
+
+  it("Mantine with brand: primary actions leave color unset", () => {
+    const branded = generatorSystem(mantine, [], tokens, undefined, brand);
+    expect(branded).toContain("leave color unset");
+    expect(branded).not.toContain('color="blue.8"');
+    expect(generatorSystem(mantine, [], tokens)).toContain('color="blue.8"');
+  });
+
+  it("plannerUser mentions the org and available images when a brand is set", () => {
+    const t = plannerUser("x", [], false, brand);
+    for (const s of ["Acme", "hero", "team at desk"]) expect(t).toContain(s);
+    expect(plannerUser("x", [], true, brand)).toContain("If the image shows a logo, use `<Logo />`.");
+    expect(t).not.toContain("If the image shows a logo");
+  });
+
+  it("BrandSummarySchema rejects 9 images and a 121-char label", () => {
+    const img = (i: number) => ({ name: `i${i}`, label: "l" });
+    expect(BrandSummarySchema.safeParse({ ...brand, images: Array.from({ length: 9 }, (_, i) => img(i)) }).success).toBe(false);
+    expect(BrandSummarySchema.safeParse({ ...brand, images: [{ name: "hero", label: "x".repeat(121) }] }).success).toBe(false);
+    expect(BrandSummarySchema.safeParse(brand).success).toBe(true);
   });
 });

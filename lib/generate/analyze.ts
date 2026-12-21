@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { BRAND_MODULE } from "../brand/module";
 import type { Catalog } from "../catalog";
 import { LIBRARIES } from "../libraries";
 
@@ -52,7 +53,7 @@ export function analyzeImports(code: string, catalog: Pick<Catalog, "id"> & { co
         if (comp) used.add(comp.name);
         else unknown.push(`${n} from ${imp.source}`);
       }
-    } else if (!extraImports(catalog).includes(imp.source)) {
+    } else if (imp.source !== BRAND_MODULE && !extraImports(catalog).includes(imp.source)) {
       unknown.push(imp.source);
     }
   }

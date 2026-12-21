@@ -14,3 +14,12 @@ it("formatProblems caps the list", () => {
   const ps = Array.from({ length: 3 }, (_, i) => ({ source: "lint" as const, line: i + 1, message: `m${i}` }));
   expect(formatProblems(ps, 2)).toBe("- [lint] line 1: m0\n- [lint] line 2: m1\n- …and 1 more");
 });
+
+it("renderProblems drops color-contrast only with skipContrast (a brand kit chose the colors)", () => {
+  const r = { ok: true, violations: [
+    { id: "color-contrast", impact: "serious", help: "Elements must meet minimum color contrast ratio thresholds", targets: ["button"] },
+    { id: "image-alt", impact: "serious", help: "Images must have alternative text", targets: ["img"] },
+  ] };
+  expect(renderProblems(r).map((p) => p.message.split(" ")[0])).toEqual(["color-contrast", "image-alt"]);
+  expect(renderProblems(r, { skipContrast: true }).map((p) => p.message.split(" ")[0])).toEqual(["image-alt"]);
+});

@@ -1,4 +1,5 @@
 import type * as TS from "typescript";
+import { BRAND_DTS_PATH } from "../brand/module";
 import type { Problem } from "./problems";
 
 /**
@@ -36,6 +37,7 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
   };
   const cache = new Map<string, TS.SourceFile>();
   let userCode = "";
+  let brand = bundle.files[BRAND_DTS_PATH];
   let old: TS.Program | undefined;
 
   const resolved = (table: Record<string, string>, containing: string, name: string) => table[`${containing}|${name}`];
@@ -44,7 +46,7 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
     getSourceFile(fileName, languageVersion) {
       if (fileName === USER_FILE) return ts.createSourceFile(fileName, userCode, languageVersion, true, ts.ScriptKind.TSX);
       let sf = cache.get(fileName);
-      const text = bundle.files[fileName];
+      const text = fileName === BRAND_DTS_PATH ? brand : bundle.files[fileName];
       if (!sf && text !== undefined) cache.set(fileName, (sf = ts.createSourceFile(fileName, text, languageVersion, true)));
       return sf;
     },
@@ -57,7 +59,7 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
     fileExists: (f) => f === USER_FILE || f in bundle.files,
-    readFile: (f) => (f === USER_FILE ? userCode : bundle.files[f]),
+    readFile: (f) => (f === USER_FILE ? userCode : f === BRAND_DTS_PATH ? brand : bundle.files[f]),
     resolveModuleNameLiterals(literals, containingFile) {
       return literals.map((lit) => {
         const file = resolved(bundle.resolutions, containingFile, lit.text);
@@ -73,8 +75,14 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
     },
   };
 
-  return function typecheck(code: string): Problem[] {
+  /** `brandDts`: declarations for `@/brand` from the current kit (default: the bundle's kit-less ones). */
+  return function typecheck(code: string, opts: { brandDts?: string } = {}): Problem[] {
     userCode = code;
+    const nextBrand = opts.brandDts ?? bundle.files[BRAND_DTS_PATH];
+    if (nextBrand !== brand) {
+      brand = nextBrand;
+      cache.delete(BRAND_DTS_PATH);
+    }
     const program = ts.createProgram({ rootNames: [USER_FILE], options, host, oldProgram: old });
     old = program;
     const sf = program.getSourceFile(USER_FILE)!;

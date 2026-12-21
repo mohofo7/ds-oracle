@@ -18,11 +18,14 @@ export interface RenderOutcome {
   violations?: { id: string; impact: string | null; help: string; targets: string[] }[];
 }
 
-/** Render failures and serious/critical accessibility violations, as problems for the repair loop. */
-export function renderProblems(r: RenderOutcome): Problem[] {
+/**
+ * Render failures and serious/critical accessibility violations, as problems for the repair loop.
+ * `skipContrast`: a brand kit chose the colors, so the model can't fix `color-contrast`.
+ */
+export function renderProblems(r: RenderOutcome, opts: { skipContrast?: boolean } = {}): Problem[] {
   if (!r.ok) return [{ source: "render", message: `${r.phase ?? "render"} error: ${r.message ?? "unknown"}` }];
   return (r.violations ?? [])
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .filter((v) => (v.impact === "serious" || v.impact === "critical") && !(opts.skipContrast && v.id === "color-contrast"))
     .map((v) => ({ source: "axe", message: `${v.id} (${v.impact}): ${v.help}. Elements: ${v.targets.join(", ")}` }));
 }
 

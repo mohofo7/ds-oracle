@@ -2,6 +2,7 @@ import path from "node:path";
 import ts from "typescript";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildTypeBundle } from "./types-bundle";
+import { brandDts } from "../brand/module";
 import { createTypechecker } from "./typecheck";
 
 // Needs vendor/ (pnpm vendor). Building the bundle takes a few seconds.
@@ -36,6 +37,17 @@ export default function A() {
     expect(text).toMatch(/2: TS2305.*CardBody/);
     expect(text).toMatch(/3: TS2307.*axios/);
     expect(text).toMatch(/5: TS2322.*huge/);
+  });
+
+  it("types @/brand from the kit's image names", () => {
+    const code = `import { BrandImage } from "@/brand"
+export default () => <BrandImage name="hero" alt="" />`;
+    expect(check(code)).toEqual([]);
+    const problems = check(code, { brandDts: brandDts(["team"]) });
+    expect(problems).toHaveLength(1);
+    expect(problems[0].source).toBe("typecheck");
+    expect(problems[0].message).toContain('"hero"');
+    expect(check(code)).toEqual([]);
   });
 });
 

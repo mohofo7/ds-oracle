@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { FrameBrand } from "@/lib/brand/frame";
 import { LIBRARIES, type LibraryId } from "@/lib/libraries";
 import type { RenderOutcome } from "@/lib/validate/problems";
 
@@ -34,12 +35,15 @@ export function Preview({
   library = "shadcn",
   selecting = false,
   onSelect,
+  brand = null,
 }: {
   ref?: Ref<PreviewHandle>;
   /** Which library's frame to load. Changing it needs a remount (give Preview a key), since the frame reloads. */
   library?: LibraryId;
   selecting?: boolean;
   onSelect?: (s: Selection) => void;
+  /** The brand kit to apply in the frame, or null for the library's default look. */
+  brand?: FrameBrand | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [viewport, setViewport] = useState<Viewport>("desktop");
@@ -104,6 +108,9 @@ export function Preview({
   useEffect(() => {
     void ready.promise.then(() => post({ type: "theme", dark }));
   }, [dark, ready]);
+  useEffect(() => {
+    void ready.promise.then(() => post({ type: "brand", brand }));
+  }, [brand, ready]);
   useEffect(() => {
     void ready.promise.then(() => post({ type: "select-mode", on: selecting }));
   }, [selecting, ready]);
