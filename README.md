@@ -6,10 +6,11 @@ uses only those components, checks it (types, lint rules, rendering, accessibili
 and renders it live in a sandbox. Model providers are pluggable: Claude (Anthropic API) or any
 OpenAI-compatible API (OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM).
 
-![Studio walkthrough: generate, repair, click-to-edit, dark mode, mobile view, restore](docs/demo.gif)
+![Studio walkthrough: generate, repair, click-to-edit, dark mode, mobile view](docs/demo.gif)
 
-<sub>Recorded with `pnpm demo:record` against the fake model server in `tests/e2e/mock-llm.mjs`, so the
-generated UI is a fixed example; the flow and the checks are real.</sub>
+<sub>Recorded from the running app with Claude Sonnet 5.5 (`DEMO_URL=http://127.0.0.1:3000 pnpm demo:record`,
+then cut to the first minute and sped up 1.5×). The request, the repairs and the click-to-edit change are
+real model output. `pnpm demo:record` without `DEMO_URL` records against the fake model server instead.</sub>
 
 ## Contents
 
@@ -346,6 +347,7 @@ The public site doesn't need to spend your key:
   pnpm gallery                                          # 6 shadcn/ui and 3 Mantine eval queries
   pnpm gallery --library mantine --ids users-table,faq  # more eval queries by id
   pnpm gallery --library shadcn --prompt "A kanban board with three columns"
+  pnpm gallery --library shadcn --ids login --brand eval/brand-kits/quillo.json  # with a brand kit loaded
   ```
 
   Runs with the same id are replaced, so re-running refreshes them.
@@ -416,12 +418,45 @@ Results so far:
   Mantine: 106 of 244 demos, mostly `color-contrast` (80: the default filled shade 6 and `c="dimmed"` text
   miss WCAG AA on white), then `aria-input-field-name` (15) and `button-name` (9). The Mantine prompt tells the
   model to use shade 8 and `gray.7` for that reason.
-- **Guidelines: not measured yet.** Guideline retrieval recall@3 and generation with guidelines on versus off
-  have not run with real models.
-- **Retrieval, generation and the repair loop with real models: not measured yet**, so there is no provider
-  comparison table. The cloud environment this was built in could not reach huggingface.co and had no model
-  keys. Run the evals locally with your `.env`. With the fake model server the pipeline works end to end for
-  both libraries (a draft with a lint problem, one repair, clean).
+Real-model results (2026-12-21, Claude Sonnet 5.5 for chat, local all-MiniLM-L6-v2 for embeddings, built-in
+guidelines; files in `eval/results/`):
+
+| | shadcn/ui | Mantine |
+|---|---:|---:|
+| Retrieval recall@5 (search alone) | 0.358 | 0.386 |
+| Generation: first-pass success | 20% | 25% |
+| Generation: final success (up to 3 repairs) | 85% (17/20) | 90% (18/20) |
+| Average repairs | 1.40 | 1.60 |
+| Component recall / precision | 0.88 / 0.40 | 0.87 / 0.20 |
+| Renders in the preview frame (`pnpm eval:render`) | 19/20 | 19/20 |
+| Tokens and seconds per query | 61k, 78 s | 61k, 70 s |
+
+- **Search alone is weak, the planner is not.** Recall@5 from embeddings is about 0.36 to 0.39 (generic parts
+  such as `button`, `card` and `label` rarely rank in the top 5 for a whole-screen request), but the
+  planner, which sees the whole catalog with search hints, reaches 0.87 to 0.88 component recall. Low precision
+  means the model uses more components than the expected list, mostly reasonable extras.
+- **The repair loop does the work.** Only a fifth to a quarter of drafts are clean; three repairs take that to
+  85 to 90%. The commonest first-pass problems are type errors on component props and axe findings.
+- **Weakest cases.** `project-tabs` failed in both libraries: the file grew past the 8,000-token output limit
+  (Sonnet 5.5 thinks within that limit) and was cut off, so every attempt was a syntax error. The generator now
+  gets 16,000 tokens; the gallery reruns of `project-tabs` below use it. Also unresolved after 3 repairs:
+  shadcn `chat` (a bare `<textarea>`) and `app-shell` (axe `scrollable-region-focusable`), Mantine
+  `dashboard-kpis` (`color-contrast`). Lowest component recall: Mantine `editor-toolbar` (0.33, plain
+  buttons instead of `ActionIcon` and `SegmentedControl`) and `booking` (0.50).
+- **Guideline retrieval** (`pnpm eval:retrieval --guidelines`, recall@3): Carbon 0.83, GOV.UK 0.67, Primer 0.46.
+- **Image input** works with Claude Sonnet 5.5: a screenshot of a sign-up card (name, email, plan select, terms
+  checkbox, button) planned the matching `card`, `field`, `input`, `native-select`, `checkbox` and
+  `button`, read every label and placeholder, and streamed the file in 16 s. One manual call, not an eval set.
+- **Gallery** (`data/gallery.json`, 17 runs, all clean after at most 3 repairs): the default 6 shadcn/ui and 3
+  Mantine queries, `project-tabs` in both libraries with the 16,000-token limit (now passing), and 6 runs with
+  the fictional Quillo kit in `eval/brand-kits/quillo.json` (login, pricing, settings and a landing hero for
+  shadcn/ui; login and pricing for Mantine). Every branded run imports `Logo` from `@/brand`, three use the
+  kit's hero image, and the preview shows the kit's teal, round corners and serif headings.
+- **Click-to-edit vs. guideline review.** In the demo recording, "Rename it to Update" was applied, then the
+  guideline review flagged "Update" as inconsistent with the card's "save" wording and the repair renamed it back
+  to "Save changes". The review can undo an explicit user instruction.
+- Not measured yet: a second chat provider (for example a local Ollama model) for a provider comparison, and
+  generation with guidelines off versus on.
 
 ## Known limits
 
@@ -432,12 +467,11 @@ Results so far:
   retries on them.
 - The guideline reviewer is a model grading model output, usually the same model that wrote it, so it shares
   that model's blind spots. A yardstick review that fails reads as 0 findings, which flatters that run.
-  Guideline retrieval and generation with guidelines are not measured with real models yet (the cloud
-  environment this was built in had no model keys and could not download embeddings).
 - A corpus whose index is missing gives no guidance, with one server warning; run `pnpm vendor` and
   `pnpm ingest`.
-- Image input is not measured with real models yet: there is no image eval set, and the gallery has no
-  image runs. How well screenshots map to components is unverified.
+- Image input was checked with one real call, not an eval set, so how well screenshots map to components in
+  general is unverified.
+- The guideline review can override what the user just asked for (see the results above).
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error
   can't be told apart from other errors reliably.
 - The rate limit is in memory per server instance (see [Deploy](#deploy)).
@@ -451,7 +485,8 @@ Results so far:
 
 ## What's next
 
-- Run the retrieval and generation evals with Claude and a local Ollama model and publish the comparison.
+- Run the generation eval with a second provider (a local Ollama model) and publish the comparison.
+- Tell the guideline reviewer about the user's latest instruction, so a repair can't undo it.
 - Compare embedding providers (local, Voyage, Ollama) on recall@5 for both libraries.
 - A strict, shared rate limit (Vercel Firewall rule or a small KV store) for a public demo.
 - More Mantine packages (`@mantine/dates`, `@mantine/charts`) through the same ingestion path.

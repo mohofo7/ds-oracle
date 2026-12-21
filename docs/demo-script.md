@@ -15,4 +15,4 @@ light mode. Run `pnpm ingest` first so search hints and `/search` work.
 
 For a site without live generation, show `/gallery` instead: pick a run, step from Draft to the last repair, and the preview follows.
 
-To refresh the README GIF (fake model, no key needed): `pnpm demo:record`.
+To refresh the README GIF: `pnpm demo:record` (fake model, no key needed), or with the app running on your `.env`, `DEMO_URL=http://127.0.0.1:3000 pnpm demo:record` for real model output.
