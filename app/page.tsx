@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { HeaderAction } from "./header-action";
 
 export const metadata: Metadata = {
   title: "Design System Oracle",
@@ -205,21 +206,21 @@ export default function Landing() {
           <img src="/mark.svg" alt="" width={32} height={32} />
           ds-oracle
         </Link>
-        <nav className="flex gap-6 text-[0.9375rem] font-semibold">
+        <nav className="flex items-center gap-6 text-[0.9375rem] font-semibold">
           <a href="#examples" className="hidden no-underline hover:underline sm:inline">Examples</a>
           <a href="#how" className="hidden no-underline hover:underline sm:inline">How it works</a>
-          <Link href="/gallery" className="no-underline hover:underline">Gallery</Link>
-          <Link href="/studio" className="no-underline hover:underline">Studio</Link>
+          <Link href="/gallery" className="hidden no-underline hover:underline sm:inline">Gallery</Link>
+          <HeaderAction />
         </nav>
       </header>
 
       <main>
-        <section className="border-b-2 border-ink">
-         <div className="mx-auto grid max-w-page grid-cols-1 lg:min-h-[min(calc(100svh-66px),56rem)] lg:grid-cols-12 min-[90rem]:border-x-2 min-[90rem]:border-ink">
-          <div className="flex min-w-0 flex-col justify-between gap-12 px-6 py-12 lg:col-span-5 lg:px-8 lg:py-16">
+        <section data-hero className="border-b-2 border-ink">
+         <div className="hero-split lg:min-h-[min(calc(100svh-66px),56rem)]">
+          <div className="flex min-w-0 flex-col justify-between gap-12 px-6 py-12 lg:py-16">
             <div className="flex flex-col gap-8">
               <p className="label m-0">Design System Oracle</p>
-              <h1 className="m-0 text-display leading-[0.92] lg:text-[clamp(3.5rem,5.4vw,7rem)] xl:text-[clamp(4.5rem,6vw,5.75rem)]">
+              <h1 className="m-0 text-display leading-[0.92]">
                 Say it.<br />
                 Ship it<br />
                 on&#8209;system.
@@ -235,7 +236,7 @@ export default function Landing() {
           </div>
 
           {/* One turn of the pipeline, drawn from an eval request */}
-          <figure className="field bg-lattice m-0 flex min-w-0 flex-col justify-center gap-6 px-6 py-12 lg:col-span-7 lg:px-12 lg:py-16">
+          <figure className="field bg-lattice m-0 flex min-w-0 flex-col justify-center gap-6 px-6 py-12 lg:py-16">
             <p className="label m-0 text-on-accent-dim">One turn, start to finish</p>
             <div className="bg-white p-6 text-ink">
               <p className="label m-0 mb-2 text-accent-text">Request</p>
@@ -351,12 +352,12 @@ export default function Landing() {
         <section className="border-b-2 border-ink px-page py-16 lg:py-24">
           <h2 className="m-0 mb-12 text-headline">See it run</h2>
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-            <div className="max-w-[960px] border-2 border-ink lg:col-span-8">
+            <div className="border-2 border-ink lg:col-span-6">
               {/* eslint-disable-next-line @next/next/no-img-element -- animated GIF, no resizing wanted */}
               <img src="/demo.gif" width={960} height={573} alt="The studio: a request becomes a plan, code, problem counts per attempt and a live preview" className="block h-auto w-full" loading="lazy" />
             </div>
-            <div className="flex flex-col gap-6 lg:col-span-4">
-              <ol className="steps m-0 grid-cols-1">
+            <div className="flex flex-col gap-6 lg:col-span-6">
+              <ol className="steps m-0 grid-cols-2">
                 {RUN.map((r) => (
                   <li key={r} className="pb-4 text-base">{r}</li>
                 ))}
