@@ -7,6 +7,12 @@
       "name": "accordion",
       "title": "Accordion",
       "description": "A vertically stacked set of interactive headings that each reveal a section of content.",
+      "keywords": [
+        "expandable sections",
+        "collapsible list",
+        "FAQ",
+        "show and hide answers"
+      ],
       "importPath": "@/components/ui/accordion",
       "exports": [
         "Accordion",
@@ -124,6 +130,12 @@
       "name": "alert-dialog",
       "title": "Alert Dialog",
       "description": "A modal dialog that interrupts the user with important content and expects a response.",
+      "keywords": [
+        "confirmation dialog",
+        "confirm a destructive action",
+        "are you sure",
+        "delete confirmation"
+      ],
       "importPath": "@/components/ui/alert-dialog",
       "exports": [
         "AlertDialog",
@@ -318,6 +330,12 @@
       "name": "alert",
       "title": "Alert",
       "description": "Displays a callout for user attention.",
+      "keywords": [
+        "callout",
+        "banner",
+        "inline message",
+        "warning or error notice"
+      ],
       "importPath": "@/components/ui/alert",
       "exports": [
         "Alert",
@@ -361,6 +379,10 @@
       "name": "aspect-ratio",
       "title": "Aspect Ratio",
       "description": "Displays content within a desired ratio.",
+      "keywords": [
+        "fixed ratio media",
+        "image or video frame"
+      ],
       "importPath": "@/components/ui/aspect-ratio",
       "exports": [
         "AspectRatio"
@@ -398,6 +420,10 @@
       "name": "attachment",
       "title": "Attachment",
       "description": "Displays a file or image attachment with media, metadata, upload state, and actions.",
+      "keywords": [
+        "file attachment",
+        "uploaded file chip"
+      ],
       "importPath": "@/components/ui/attachment",
       "exports": [
         "Attachment",
@@ -495,6 +521,11 @@
       "name": "avatar",
       "title": "Avatar",
       "description": "An image element with a fallback for representing the user.",
+      "keywords": [
+        "profile picture",
+        "user photo",
+        "initials"
+      ],
       "importPath": "@/components/ui/avatar",
       "exports": [
         "Avatar",
@@ -571,6 +602,13 @@
       "name": "badge",
       "title": "Badge",
       "description": "Displays a badge or a component that looks like a badge.",
+      "keywords": [
+        "tag",
+        "status label",
+        "chip",
+        "pill",
+        "count"
+      ],
       "importPath": "@/components/ui/badge",
       "exports": [
         "Badge",
@@ -615,6 +653,10 @@
       "name": "breadcrumb",
       "title": "Breadcrumb",
       "description": "Displays the path to the current resource using a hierarchy of links.",
+      "keywords": [
+        "navigation trail",
+        "page path"
+      ],
       "importPath": "@/components/ui/breadcrumb",
       "exports": [
         "Breadcrumb",
@@ -670,6 +712,10 @@
       "name": "bubble",
       "title": "Bubble",
       "description": "Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.",
+      "keywords": [
+        "chat bubble",
+        "speech bubble"
+      ],
       "importPath": "@/components/ui/bubble",
       "exports": [
         "Bubble",
@@ -735,6 +781,11 @@
       "name": "button-group",
       "title": "Button Group",
       "description": "A container that groups related buttons together with consistent styling.",
+      "keywords": [
+        "grouped buttons",
+        "split button",
+        "segmented actions"
+      ],
       "importPath": "@/components/ui/button-group",
       "exports": [
         "ButtonGroup",
@@ -803,6 +854,13 @@
       "name": "button",
       "title": "Button",
       "description": "Displays a button or a component that looks like a button.",
+      "keywords": [
+        "action",
+        "submit",
+        "call to action",
+        "click",
+        "link button"
+      ],
       "importPath": "@/components/ui/button",
       "exports": [
         "Button",
@@ -853,6 +911,11 @@
       "name": "calendar",
       "title": "Calendar",
       "description": "A calendar component that allows users to select a date or a range of dates.",
+      "keywords": [
+        "date picker",
+        "pick a date",
+        "month view"
+      ],
       "importPath": "@/components/ui/calendar",
       "exports": [
         "Calendar",
@@ -1323,6 +1386,13 @@
       "name": "card",
       "title": "Card",
       "description": "Displays a card with header, content, and footer.",
+      "keywords": [
+        "panel",
+        "container",
+        "tile",
+        "box",
+        "section with header and footer"
+      ],
       "importPath": "@/components/ui/card",
       "exports": [
         "Card",
@@ -1372,6 +1442,11 @@
       "name": "carousel",
       "title": "Carousel",
       "description": "A carousel with motion and swipe built using Embla.",
+      "keywords": [
+        "slider of images",
+        "slideshow",
+        "gallery"
+      ],
       "importPath": "@/components/ui/carousel",
       "exports": [
         "Carousel",
@@ -1473,6 +1548,13 @@
       "name": "chart",
       "title": "Chart",
       "description": "Beautiful charts. Built using Recharts. Copy and paste into your apps.",
+      "keywords": [
+        "graph",
+        "line chart",
+        "bar chart",
+        "analytics",
+        "data visualization"
+      ],
       "importPath": "@/components/ui/chart",
       "exports": [
         "ChartContainer",
@@ -2669,6 +2751,11 @@
       "name": "checkbox",
       "title": "Checkbox",
       "description": "A control that allows the user to toggle between checked and not checked.",
+      "keywords": [
+        "tick box",
+        "multiple choice",
+        "agree to terms"
+      ],
       "importPath": "@/components/ui/checkbox",
       "exports": [
         "Checkbox"
@@ -2725,6 +2812,11 @@
       "name": "collapsible",
       "title": "Collapsible",
       "description": "An interactive component which expands/collapses a panel.",
+      "keywords": [
+        "expand and collapse",
+        "show more",
+        "toggle a section"
+      ],
       "importPath": "@/components/ui/collapsible",
       "exports": [
         "Collapsible",
@@ -2801,6 +2893,11 @@
       "name": "combobox",
       "title": "Combobox",
       "description": "Autocomplete input with a list of suggestions.",
+      "keywords": [
+        "autocomplete",
+        "searchable select",
+        "typeahead"
+      ],
       "importPath": "@/components/ui/combobox",
       "exports": [
         "Combobox",
@@ -3192,6 +3289,12 @@
       "name": "command",
       "title": "Command",
       "description": "Command menu for search and quick actions.",
+      "keywords": [
+        "command palette",
+        "search menu",
+        "quick actions",
+        "Cmd+K"
+      ],
       "importPath": "@/components/ui/command",
       "exports": [
         "Command",
@@ -3433,6 +3536,9 @@
       "name": "context-menu",
       "title": "Context Menu",
       "description": "Displays a menu of actions triggered by a right click.",
+      "keywords": [
+        "right-click menu"
+      ],
       "importPath": "@/components/ui/context-menu",
       "exports": [
         "ContextMenu",
@@ -3892,6 +3998,11 @@
       "name": "dialog",
       "title": "Dialog",
       "description": "A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.",
+      "keywords": [
+        "modal",
+        "popup window",
+        "overlay"
+      ],
       "importPath": "@/components/ui/dialog",
       "exports": [
         "Dialog",
@@ -4076,6 +4187,11 @@
       "name": "direction",
       "title": "Direction",
       "description": "A provider component that sets the text direction for your application.",
+      "keywords": [
+        "right to left",
+        "RTL",
+        "text direction"
+      ],
       "importPath": "@/components/ui/direction",
       "exports": [
         "DirectionProvider",
@@ -4374,6 +4490,10 @@
       "name": "drawer",
       "title": "Drawer",
       "description": "A drawer component for React.",
+      "keywords": [
+        "bottom sheet",
+        "mobile panel"
+      ],
       "importPath": "@/components/ui/drawer",
       "exports": [
         "Drawer",
@@ -4668,6 +4788,12 @@
       "name": "dropdown-menu",
       "title": "Dropdown Menu",
       "description": "Displays a menu to the user — such as a set of actions or functions — triggered by a button.",
+      "keywords": [
+        "actions menu",
+        "more menu",
+        "kebab menu",
+        "menu of actions"
+      ],
       "importPath": "@/components/ui/dropdown-menu",
       "exports": [
         "DropdownMenu",
@@ -5131,6 +5257,12 @@
       "name": "empty",
       "title": "Empty",
       "description": "Use the Empty component to display an empty state.",
+      "keywords": [
+        "empty state",
+        "no results",
+        "nothing here yet",
+        "placeholder"
+      ],
       "importPath": "@/components/ui/empty",
       "exports": [
         "Empty",
@@ -5184,6 +5316,12 @@
       "name": "field",
       "title": "Field",
       "description": "Combine labels, controls, and help text to compose accessible form fields and grouped inputs.",
+      "keywords": [
+        "form field",
+        "label with input",
+        "help text",
+        "error message"
+      ],
       "importPath": "@/components/ui/field",
       "exports": [
         "Field",
@@ -5268,6 +5406,11 @@
       "name": "form",
       "title": "Form",
       "description": "",
+      "keywords": [
+        "form validation",
+        "react-hook-form",
+        "submit form"
+      ],
       "importPath": "@/components/ui/form",
       "exports": [
         "Form",
@@ -5364,6 +5507,10 @@
       "name": "hover-card",
       "title": "Hover Card",
       "description": "For sighted users to preview content available behind a link.",
+      "keywords": [
+        "preview on hover",
+        "profile preview"
+      ],
       "importPath": "@/components/ui/hover-card",
       "exports": [
         "HoverCard",
@@ -5515,6 +5662,11 @@
       "name": "input-group",
       "title": "Input Group",
       "description": "Add addons, buttons, and helper content to inputs.",
+      "keywords": [
+        "input with icon",
+        "input with button",
+        "prefix or suffix"
+      ],
       "importPath": "@/components/ui/input-group",
       "exports": [
         "InputGroup",
@@ -5586,6 +5738,12 @@
       "name": "input-otp",
       "title": "Input OTP",
       "description": "Accessible one-time password component with copy-paste functionality.",
+      "keywords": [
+        "one-time code",
+        "verification code",
+        "PIN",
+        "2FA code"
+      ],
       "importPath": "@/components/ui/input-otp",
       "exports": [
         "InputOTP",
@@ -5688,6 +5846,14 @@
       "name": "input",
       "title": "Input",
       "description": "A text input component for forms and user data entry with built-in styling and accessibility features.",
+      "keywords": [
+        "text field",
+        "email field",
+        "password field",
+        "search box",
+        "name field",
+        "form input"
+      ],
       "importPath": "@/components/ui/input",
       "exports": [
         "Input"
@@ -5718,6 +5884,10 @@
       "name": "item",
       "title": "Item",
       "description": "A versatile component for displaying content with media, title, description, and actions.",
+      "keywords": [
+        "list item",
+        "row with media and actions"
+      ],
       "importPath": "@/components/ui/item",
       "exports": [
         "Item",
@@ -5819,6 +5989,10 @@
       "name": "kbd",
       "title": "Kbd",
       "description": "Used to display textual user input from keyboard.",
+      "keywords": [
+        "keyboard shortcut",
+        "key hint"
+      ],
       "importPath": "@/components/ui/kbd",
       "exports": [
         "Kbd",
@@ -5853,6 +6027,11 @@
       "name": "label",
       "title": "Label",
       "description": "Renders an accessible label associated with controls.",
+      "keywords": [
+        "form label",
+        "field label",
+        "caption for an input"
+      ],
       "importPath": "@/components/ui/label",
       "exports": [
         "Label"
@@ -5885,6 +6064,10 @@
       "name": "marker",
       "title": "Marker",
       "description": "Displays an inline status, system note, bordered row, or labeled separator in a conversation.",
+      "keywords": [
+        "highlight",
+        "annotation"
+      ],
       "importPath": "@/components/ui/marker",
       "exports": [
         "Marker",
@@ -5928,6 +6111,10 @@
       "name": "menubar",
       "title": "Menubar",
       "description": "A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.",
+      "keywords": [
+        "application menu bar",
+        "File Edit View menus"
+      ],
       "importPath": "@/components/ui/menubar",
       "exports": [
         "Menubar",
@@ -6402,6 +6589,10 @@
       "name": "message-scroller",
       "title": "Message Scroller",
       "description": "A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message.",
+      "keywords": [
+        "chat history",
+        "scrolling message list"
+      ],
       "importPath": "@/components/ui/message-scroller",
       "exports": [
         "MessageScroller",
@@ -6522,6 +6713,10 @@
       "name": "message",
       "title": "Message",
       "description": "Displays a message in a conversation, with optional avatar, header, footer, and alignment.",
+      "keywords": [
+        "chat message",
+        "conversation entry"
+      ],
       "importPath": "@/components/ui/message",
       "exports": [
         "Message",
@@ -6567,6 +6762,10 @@
       "name": "native-select",
       "title": "Native Select",
       "description": "A styled native HTML select element with consistent design system integration.",
+      "keywords": [
+        "native dropdown",
+        "HTML select"
+      ],
       "importPath": "@/components/ui/native-select",
       "exports": [
         "NativeSelect",
@@ -6611,6 +6810,11 @@
       "name": "navigation-menu",
       "title": "Navigation Menu",
       "description": "A collection of links for navigating websites.",
+      "keywords": [
+        "site navigation",
+        "top nav links",
+        "mega menu"
+      ],
       "importPath": "@/components/ui/navigation-menu",
       "exports": [
         "NavigationMenu",
@@ -6808,6 +7012,11 @@
       "name": "pagination",
       "title": "Pagination",
       "description": "Pagination with page navigation, next and previous links.",
+      "keywords": [
+        "paging",
+        "page numbers",
+        "next and previous"
+      ],
       "importPath": "@/components/ui/pagination",
       "exports": [
         "Pagination",
@@ -6887,6 +7096,10 @@
       "name": "popover",
       "title": "Popover",
       "description": "Displays rich content in a portal, triggered by a button.",
+      "keywords": [
+        "floating panel",
+        "popup content"
+      ],
       "importPath": "@/components/ui/popover",
       "exports": [
         "Popover",
@@ -7071,6 +7284,11 @@
       "name": "progress",
       "title": "Progress",
       "description": "Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.",
+      "keywords": [
+        "progress bar",
+        "upload progress",
+        "loading percentage"
+      ],
       "importPath": "@/components/ui/progress",
       "exports": [
         "Progress"
@@ -7118,6 +7336,11 @@
       "name": "radio-group",
       "title": "Radio Group",
       "description": "A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time.",
+      "keywords": [
+        "single choice",
+        "option list",
+        "pick one"
+      ],
       "importPath": "@/components/ui/radio-group",
       "exports": [
         "RadioGroup",
@@ -7225,6 +7448,10 @@
       "name": "resizable",
       "title": "Resizable",
       "description": "Accessible resizable panel groups and layouts with keyboard support.",
+      "keywords": [
+        "split pane",
+        "resizable panels"
+      ],
       "importPath": "@/components/ui/resizable",
       "exports": [
         "ResizableHandle",
@@ -7414,6 +7641,10 @@
       "name": "scroll-area",
       "title": "Scroll Area",
       "description": "Augments native scroll functionality for custom, cross-browser styling.",
+      "keywords": [
+        "scrollable region",
+        "scroll container"
+      ],
       "importPath": "@/components/ui/scroll-area",
       "exports": [
         "ScrollArea",
@@ -7486,6 +7717,11 @@
       "name": "select",
       "title": "Select",
       "description": "Displays a list of options for the user to pick from—triggered by a button.",
+      "keywords": [
+        "dropdown",
+        "choose one option",
+        "picker"
+      ],
       "importPath": "@/components/ui/select",
       "exports": [
         "Select",
@@ -7762,6 +7998,11 @@
       "name": "separator",
       "title": "Separator",
       "description": "Visually or semantically separates content.",
+      "keywords": [
+        "divider",
+        "horizontal rule",
+        "line between sections"
+      ],
       "importPath": "@/components/ui/separator",
       "exports": [
         "Separator"
@@ -7805,6 +8046,11 @@
       "name": "sheet",
       "title": "Sheet",
       "description": "Extends the Dialog component to display content that complements the main content of the screen.",
+      "keywords": [
+        "side panel",
+        "off-canvas",
+        "drawer"
+      ],
       "importPath": "@/components/ui/sheet",
       "exports": [
         "Sheet",
@@ -7960,6 +8206,10 @@
       "name": "sidebar",
       "title": "Sidebar",
       "description": "A composable, themeable and customizable sidebar component.",
+      "keywords": [
+        "app navigation",
+        "side navigation"
+      ],
       "importPath": "@/components/ui/sidebar",
       "exports": [
         "Sidebar",
@@ -8202,6 +8452,11 @@
       "name": "skeleton",
       "title": "Skeleton",
       "description": "Use to show a placeholder while content is loading.",
+      "keywords": [
+        "loading placeholder",
+        "shimmer",
+        "content loading"
+      ],
       "importPath": "@/components/ui/skeleton",
       "exports": [
         "Skeleton"
@@ -8232,6 +8487,10 @@
       "name": "slider",
       "title": "Slider",
       "description": "An input where the user selects a value from within a given range.",
+      "keywords": [
+        "range input",
+        "volume control"
+      ],
       "importPath": "@/components/ui/slider",
       "exports": [
         "Slider"
@@ -8341,6 +8600,12 @@
       "name": "sonner",
       "title": "Sonner",
       "description": "An opinionated toast component for React.",
+      "keywords": [
+        "toast",
+        "notification",
+        "snackbar",
+        "message after an action"
+      ],
       "importPath": "@/components/ui/sonner",
       "exports": [
         "Toaster"
@@ -8477,6 +8742,10 @@
       "name": "spinner",
       "title": "Spinner",
       "description": "An indicator that can be used to show a loading state.",
+      "keywords": [
+        "loading indicator",
+        "busy spinner"
+      ],
       "importPath": "@/components/ui/spinner",
       "exports": [
         "Spinner"
@@ -8507,6 +8776,11 @@
       "name": "switch",
       "title": "Switch",
       "description": "A control that allows the user to toggle between checked and not checked.",
+      "keywords": [
+        "toggle switch",
+        "on and off setting",
+        "enable or disable"
+      ],
       "importPath": "@/components/ui/switch",
       "exports": [
         "Switch"
@@ -8565,6 +8839,11 @@
       "name": "table",
       "title": "Table",
       "description": "A responsive table component.",
+      "keywords": [
+        "data table",
+        "grid of rows and columns",
+        "list of records"
+      ],
       "importPath": "@/components/ui/table",
       "exports": [
         "Table",
@@ -8613,6 +8892,11 @@
       "name": "tabs",
       "title": "Tabs",
       "description": "A set of layered sections of content—known as tab panels—that are displayed one at a time.",
+      "keywords": [
+        "tab bar",
+        "switch between views",
+        "tabbed sections"
+      ],
       "importPath": "@/components/ui/tabs",
       "exports": [
         "Tabs",
@@ -8727,6 +9011,11 @@
       "name": "textarea",
       "title": "Textarea",
       "description": "Displays a form textarea or a component that looks like a textarea.",
+      "keywords": [
+        "multi-line text",
+        "comment box",
+        "note"
+      ],
       "importPath": "@/components/ui/textarea",
       "exports": [
         "Textarea"
@@ -8757,6 +9046,10 @@
       "name": "toggle-group",
       "title": "Toggle Group",
       "description": "A set of two-state buttons that can be toggled on or off.",
+      "keywords": [
+        "segmented control",
+        "pick one of several buttons"
+      ],
       "importPath": "@/components/ui/toggle-group",
       "exports": [
         "ToggleGroup",
@@ -8879,6 +9172,11 @@
       "name": "toggle",
       "title": "Toggle",
       "description": "A two-state button that can be either on or off.",
+      "keywords": [
+        "toggle button",
+        "on and off button",
+        "bold or italic button"
+      ],
       "importPath": "@/components/ui/toggle",
       "exports": [
         "Toggle",
@@ -8941,6 +9239,11 @@
       "name": "tooltip",
       "title": "Tooltip",
       "description": "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
+      "keywords": [
+        "hint on hover",
+        "help text",
+        "icon button label"
+      ],
       "importPath": "@/components/ui/tooltip",
       "exports": [
         "Tooltip",

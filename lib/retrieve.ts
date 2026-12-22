@@ -6,15 +6,21 @@ import type { EmbeddingProvider } from "./providers/types";
 
 export interface SearchHit {
   component: ComponentRecord;
-  /** cosine + boost */
+  /** cosine + boost + related */
   score: number;
+  /** Similarity to the whole query, averaged with the best-matching clause when the query has several. */
   cosine: number;
   boost: number;
+  /** Credit for being used in the examples of a top hit (a Label in Input's examples). */
+  related: number;
 }
 
 export class IndexMismatchError extends Error {}
 
 export const NAME_BOOST = 0.3;
+/** Weight of co-usage credit, and how many top hits pass it on. Tuned on eval/queries.json. */
+export const RELATED_WEIGHT = 0.8;
+const RELATED_FROM = 3;
 
 export function cosine(a: number[], b: number[]): number {
   let dot = 0, na = 0, nb = 0;
@@ -45,20 +51,54 @@ export function nameBoosts(query: string, components: ComponentRecord[]): Map<st
   return out;
 }
 
-/** Hybrid search over an in-memory index: cosine similarity plus a boost for exact name mentions. */
-export function search(query: string, queryVector: number[], index: VectorIndex, catalog: Catalog, k = 5): SearchHit[] {
+/** A page request split into its parts: "a login form with email and a sign in button" gives 4 clauses. */
+export const clauses = (query: string) =>
+  query.split(/[,;.]|\b(?:and|with|plus|or|that|for|to|of)\b/i).map((s) => s.trim()).filter((s) => s.length > 2);
+
+const coUsageCache = new WeakMap<Catalog, Map<string, Map<string, number>>>();
+/** For each component, the share of its examples that use each other component. */
+export function coUsage(catalog: Catalog): Map<string, Map<string, number>> {
+  const hit = coUsageCache.get(catalog);
+  if (hit) return hit;
+  const owner = new Map<string, string>();
+  for (const c of catalog.components) for (const e of c.exports) if (/^[A-Z]/.test(e)) owner.set(e, c.name);
+  const out = new Map<string, Map<string, number>>();
+  for (const c of catalog.components) {
+    const m = new Map<string, number>();
+    for (const ex of c.examples) {
+      const used = new Set<string>();
+      for (const t of ex.code.matchAll(/<([A-Z]\w*)/g)) { const o = owner.get(t[1]); if (o && o !== c.name) used.add(o); }
+      for (const u of used) m.set(u, (m.get(u) ?? 0) + 1 / c.examples.length);
+    }
+    out.set(c.name, m);
+  }
+  coUsageCache.set(catalog, out);
+  return out;
+}
+
+/**
+ * Hybrid search over an in-memory index: cosine similarity (to the whole query and its best clause), a boost for
+ * exact name mentions, and credit for components the top hits' examples use.
+ */
+export function search(query: string, queryVector: number[], index: VectorIndex, catalog: Catalog, k = 5, clauseVectors: number[][] = []): SearchHit[] {
   const byName = new Map(catalog.components.map((c) => [c.name, c]));
   const boosts = nameBoosts(query, catalog.components);
-  return index.items
-    .flatMap((item) => {
-      const component = byName.get(item.name);
-      if (!component) return [];
-      const cos = cosine(queryVector, item.vector);
-      const boost = boosts.get(item.name) ?? 0;
-      return [{ component, cosine: cos, boost, score: cos + boost }];
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, k);
+  const base = index.items.flatMap((item) => {
+    const component = byName.get(item.name);
+    if (!component) return [];
+    const full = cosine(queryVector, item.vector);
+    const cos = clauseVectors.length ? (full + Math.max(...clauseVectors.map((v) => cosine(v, item.vector)))) / 2 : full;
+    const boost = boosts.get(item.name) ?? 0;
+    return [{ component, cosine: cos, boost, related: 0, score: cos + boost }];
+  });
+  const co = coUsage(catalog);
+  const top = [...base].sort((a, b) => b.score - a.score).slice(0, RELATED_FROM);
+  for (const h of base) {
+    for (const t of top) if (t !== h) h.related = Math.max(h.related, Math.max(0, t.score) * (co.get(t.component.name)?.get(h.component.name) ?? 0));
+    h.related *= RELATED_WEIGHT;
+    h.score += h.related;
+  }
+  return base.sort((a, b) => b.score - a.score).slice(0, k);
 }
 
 export function checkIndex(index: VectorIndex, provider: EmbeddingProvider): void {
@@ -95,9 +135,10 @@ export function createRetriever(provider: EmbeddingProvider, dataDir = dataDirOf
     catalog,
     provider,
     async search(query, k = 5) {
-      const [v] = await provider.embed([query], "query");
+      const parts = clauses(query);
+      const [v, ...pv] = await provider.embed(parts.length > 1 ? [query, ...parts] : [query], "query");
       if (v.length !== index.provider.dimensions) checkIndex(index, provider);
-      return search(query, v, index, catalog, k);
+      return search(query, v, index, catalog, k, pv);
     },
   };
 }

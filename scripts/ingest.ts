@@ -35,6 +35,8 @@ function shadcn(): { catalog: Catalog; tokens: Tokens } {
   const docgen = docgenProps(absFiles, vendorCompilerOptions(VENDOR));
   console.log(`docgen: ${docgen.size}/${uiFiles.length} files in ${Date.now() - t0} ms`);
 
+  // shadcn docs have no search tags (Mantine's do), so common UI words come from a hand-written list.
+  const keywords = JSON.parse(read(path.resolve("lib/ingest/shadcn-keywords.json"))) as Record<string, string[]>;
   const components: ComponentRecord[] = names.map((name, i) => {
     const src = read(absFiles[i]);
     const exports = orderExports(name, findExports(src));
@@ -48,6 +50,7 @@ function shadcn(): { catalog: Catalog; tokens: Tokens } {
       name,
       title: doc.title ?? toTitle(name),
       description: doc.description ?? "",
+      keywords: keywords[name],
       importPath: `${IMPORT_BASE}/${name}`,
       exports,
       subComponents: exports.slice(1).filter((e) => /^[A-Z]/.test(e)),

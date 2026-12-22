@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Catalog, ComponentRecord, VectorIndex } from "./catalog";
 import type { EmbeddingProvider } from "./providers/types";
-import { cosine, createRetriever, IndexMismatchError, NAME_BOOST, nameBoosts, search } from "./retrieve";
+import { clauses, cosine, coUsage, createRetriever, IndexMismatchError, NAME_BOOST, nameBoosts, RELATED_WEIGHT, search } from "./retrieve";
 
 const comp = (name: string): ComponentRecord => ({
   name, title: name, description: "", importPath: `@/components/ui/${name}`, exports: [], subComponents: [],
@@ -52,6 +52,39 @@ describe("search", () => {
     expect(hits.map((h) => h.component.name)).toContain("dialog");
     const ad = search("an alert dialog to confirm", [1, 0], index, catalog, 5).find((h) => h.component.name === "alert-dialog")!;
     expect(ad.score).toBeCloseTo(ad.cosine + NAME_BOOST);
+  });
+});
+
+describe("clauses", () => {
+  it("splits a page request into its parts", () => {
+    expect(clauses("Login screen with email and password fields, a sign in button")).toEqual(["Login screen", "email", "password fields", "a sign in button"]);
+    expect(clauses("tabs")).toEqual(["tabs"]);
+  });
+});
+
+describe("related components", () => {
+  const withExamples: Catalog = {
+    ...catalog,
+    components: catalog.components.map((c) => ({
+      ...c,
+      exports: [c.name === "alert-dialog" ? "AlertDialog" : c.name[0].toUpperCase() + c.name.slice(1)],
+      examples: c.name === "alert" ? [{ title: "a", code: "<Alert><Input /></Alert>" }, { title: "b", code: "<Alert />" }] : [],
+    })),
+  };
+  it("counts the share of a component's examples that use another", () => {
+    expect(coUsage(withExamples).get("alert")?.get("input")).toBeCloseTo(0.5);
+    expect(coUsage(withExamples).get("input")?.size).toBe(0);
+  });
+  it("lifts a component a top hit's examples use", () => {
+    const plain = search("something", [1, 0], index, catalog, 5).find((h) => h.component.name === "input")!;
+    const lifted = search("something", [1, 0], index, withExamples, 5).find((h) => h.component.name === "input")!;
+    expect(plain.related).toBe(0);
+    expect(lifted.related).toBeCloseTo(RELATED_WEIGHT * 0.5 * 1);
+    expect(lifted.score).toBeCloseTo(lifted.cosine + lifted.related);
+  });
+  it("blends the whole-query cosine with the best clause", () => {
+    const hit = search("x", [1, 0], index, catalog, 5, [[0, 1], [-1, 0]]).find((h) => h.component.name === "alert-dialog")!;
+    expect(hit.cosine).toBeCloseTo((0 + 1) / 2);
   });
 });
 

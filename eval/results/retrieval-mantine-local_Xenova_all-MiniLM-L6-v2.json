@@ -1,26 +1,24 @@
 {
   "provider": "local:Xenova/all-MiniLM-L6-v2",
   "dimensions": 384,
-  "date": "2026-12-21T19:00:43.883Z",
+  "date": "2026-12-22T18:08:21.142Z",
   "k": 5,
-  "recall": 0.38583333333333336,
-  "msPerQuery": 4.4239850000000045,
+  "recall": 0.4041666666666667,
+  "msPerQuery": 15.967459999999994,
   "perQuery": [
     {
       "id": "settings-danger-zone",
-      "recall": 0,
+      "recall": 0.5,
       "missing": [
         "card",
-        "text-input",
-        "button",
         "modal"
       ],
       "top": [
+        "text-input",
+        "button",
         "password-input",
-        "fieldset",
-        "phone-input",
-        "mask-input",
-        "close-button"
+        "group",
+        "fieldset"
       ]
     },
     {
@@ -33,40 +31,42 @@
       ],
       "top": [
         "button",
-        "pin-input",
         "password-input",
-        "autocomplete",
-        "alert"
+        "pin-input",
+        "alert",
+        "autocomplete"
       ]
     },
     {
       "id": "pricing",
-      "recall": 0.3333333333333333,
+      "recall": 0,
       "missing": [
+        "card",
         "badge",
         "button"
       ],
       "top": [
+        "mark",
         "title",
-        "ring-progress",
-        "multi-select",
-        "card",
-        "tour"
+        "rating",
+        "number-input",
+        "text"
       ]
     },
     {
       "id": "users-table",
-      "recall": 0.5,
+      "recall": 0.25,
       "missing": [
         "table",
-        "badge"
+        "badge",
+        "pagination"
       ],
       "top": [
         "menu",
+        "group",
+        "button",
         "list",
-        "pagination",
-        "action-bar",
-        "toolbar"
+        "text"
       ]
     },
     {
@@ -80,9 +80,9 @@
       "top": [
         "notification",
         "alert",
-        "toggle",
+        "color-picker",
         "hue-slider",
-        "alpha-slider"
+        "toggle"
       ]
     },
     {
@@ -91,10 +91,10 @@
       "missing": [],
       "top": [
         "accordion",
-        "spoiler",
         "autocomplete",
-        "mentions",
-        "textarea"
+        "textarea",
+        "spoiler",
+        "mentions"
       ]
     },
     {
@@ -102,11 +102,11 @@
       "recall": 1,
       "missing": [],
       "top": [
-        "card",
-        "stat",
         "ring-progress",
-        "semi-circle-progress",
-        "badge"
+        "card",
+        "text",
+        "group",
+        "stat"
       ]
     },
     {
@@ -117,11 +117,11 @@
         "text-input"
       ],
       "top": [
-        "menu",
         "pagination",
-        "multi-select",
+        "color-input",
+        "menu",
         "kbd",
-        "color-input"
+        "text"
       ]
     },
     {
@@ -150,25 +150,24 @@
       ],
       "top": [
         "timeline",
+        "mentions",
+        "alert",
         "copy-button",
-        "stat",
-        "marquee",
-        "divider"
+        "phone-input"
       ]
     },
     {
       "id": "file-upload",
-      "recall": 0.3333333333333333,
+      "recall": 0.6666666666666666,
       "missing": [
-        "button",
         "card"
       ],
       "top": [
         "progress",
+        "ring-progress",
         "file-input",
-        "download-trigger",
-        "file-button",
-        "loader"
+        "button",
+        "semi-circle-progress"
       ]
     },
     {
@@ -180,9 +179,9 @@
       "top": [
         "empty-state",
         "notification",
-        "alert",
         "loader",
-        "phone-input"
+        "alert",
+        "action-bar"
       ]
     },
     {
@@ -195,38 +194,39 @@
       ],
       "top": [
         "avatar",
-        "dialog",
-        "alert",
-        "persona",
-        "modal"
+        "text-input",
+        "group",
+        "tooltip",
+        "text"
       ]
     },
     {
       "id": "app-shell",
-      "recall": 0.4,
+      "recall": 0.6,
       "missing": [
         "nav-link",
-        "breadcrumbs",
         "avatar"
       ],
       "top": [
         "menu",
         "app-shell",
-        "burger",
-        "toolbar",
-        "menubar"
+        "menubar",
+        "breadcrumbs",
+        "burger"
       ]
     },
     {
       "id": "product-filters",
-      "recall": 1,
-      "missing": [],
+      "recall": 0.6666666666666666,
+      "missing": [
+        "range-slider"
+      ],
       "top": [
         "checkbox",
-        "drawer",
-        "overflow-list",
-        "range-slider",
-        "phone-input"
+        "stack",
+        "slider",
+        "button",
+        "drawer"
       ]
     },
     {
@@ -255,25 +255,24 @@
         "toolbar",
         "text",
         "button",
-        "action-bar",
-        "menubar"
+        "menubar",
+        "action-bar"
       ]
     },
     {
       "id": "shipping-form",
-      "recall": 0,
+      "recall": 0.25,
       "missing": [
         "text-input",
         "select",
-        "radio",
-        "button"
+        "radio"
       ],
       "top": [
         "phone-input",
+        "button",
         "native-select",
         "combobox-popover",
-        "combobox",
-        "checkbox"
+        "combobox"
       ]
     },
     {
@@ -294,15 +293,15 @@
       "id": "project-tabs",
       "recall": 0.3333333333333333,
       "missing": [
-        "card",
+        "tabs",
         "avatar"
       ],
       "top": [
+        "ring-progress",
+        "text",
         "switch",
-        "tabs",
-        "pagination",
-        "table-of-contents",
-        "tour"
+        "group",
+        "card"
       ]
     }
   ]

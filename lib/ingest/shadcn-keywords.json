@@ -1,0 +1,305 @@
+{
+  "accordion": [
+    "expandable sections",
+    "collapsible list",
+    "FAQ",
+    "show and hide answers"
+  ],
+  "alert-dialog": [
+    "confirmation dialog",
+    "confirm a destructive action",
+    "are you sure",
+    "delete confirmation"
+  ],
+  "alert": [
+    "callout",
+    "banner",
+    "inline message",
+    "warning or error notice"
+  ],
+  "aspect-ratio": [
+    "fixed ratio media",
+    "image or video frame"
+  ],
+  "attachment": [
+    "file attachment",
+    "uploaded file chip"
+  ],
+  "avatar": [
+    "profile picture",
+    "user photo",
+    "initials"
+  ],
+  "badge": [
+    "tag",
+    "status label",
+    "chip",
+    "pill",
+    "count"
+  ],
+  "breadcrumb": [
+    "navigation trail",
+    "page path"
+  ],
+  "bubble": [
+    "chat bubble",
+    "speech bubble"
+  ],
+  "button-group": [
+    "grouped buttons",
+    "split button",
+    "segmented actions"
+  ],
+  "button": [
+    "action",
+    "submit",
+    "call to action",
+    "click",
+    "link button"
+  ],
+  "calendar": [
+    "date picker",
+    "pick a date",
+    "month view"
+  ],
+  "card": [
+    "panel",
+    "container",
+    "tile",
+    "box",
+    "section with header and footer"
+  ],
+  "carousel": [
+    "slider of images",
+    "slideshow",
+    "gallery"
+  ],
+  "chart": [
+    "graph",
+    "line chart",
+    "bar chart",
+    "analytics",
+    "data visualization"
+  ],
+  "checkbox": [
+    "tick box",
+    "multiple choice",
+    "agree to terms"
+  ],
+  "collapsible": [
+    "expand and collapse",
+    "show more",
+    "toggle a section"
+  ],
+  "combobox": [
+    "autocomplete",
+    "searchable select",
+    "typeahead"
+  ],
+  "command": [
+    "command palette",
+    "search menu",
+    "quick actions",
+    "Cmd+K"
+  ],
+  "context-menu": [
+    "right-click menu"
+  ],
+  "dialog": [
+    "modal",
+    "popup window",
+    "overlay"
+  ],
+  "direction": [
+    "right to left",
+    "RTL",
+    "text direction"
+  ],
+  "drawer": [
+    "bottom sheet",
+    "mobile panel"
+  ],
+  "dropdown-menu": [
+    "actions menu",
+    "more menu",
+    "kebab menu",
+    "menu of actions"
+  ],
+  "empty": [
+    "empty state",
+    "no results",
+    "nothing here yet",
+    "placeholder"
+  ],
+  "field": [
+    "form field",
+    "label with input",
+    "help text",
+    "error message"
+  ],
+  "form": [
+    "form validation",
+    "react-hook-form",
+    "submit form"
+  ],
+  "hover-card": [
+    "preview on hover",
+    "profile preview"
+  ],
+  "input-group": [
+    "input with icon",
+    "input with button",
+    "prefix or suffix"
+  ],
+  "input-otp": [
+    "one-time code",
+    "verification code",
+    "PIN",
+    "2FA code"
+  ],
+  "input": [
+    "text field",
+    "email field",
+    "password field",
+    "search box",
+    "name field",
+    "form input"
+  ],
+  "item": [
+    "list item",
+    "row with media and actions"
+  ],
+  "kbd": [
+    "keyboard shortcut",
+    "key hint"
+  ],
+  "label": [
+    "form label",
+    "field label",
+    "caption for an input"
+  ],
+  "marker": [
+    "highlight",
+    "annotation"
+  ],
+  "menubar": [
+    "application menu bar",
+    "File Edit View menus"
+  ],
+  "message-scroller": [
+    "chat history",
+    "scrolling message list"
+  ],
+  "message": [
+    "chat message",
+    "conversation entry"
+  ],
+  "native-select": [
+    "native dropdown",
+    "HTML select"
+  ],
+  "navigation-menu": [
+    "site navigation",
+    "top nav links",
+    "mega menu"
+  ],
+  "pagination": [
+    "paging",
+    "page numbers",
+    "next and previous"
+  ],
+  "popover": [
+    "floating panel",
+    "popup content"
+  ],
+  "progress": [
+    "progress bar",
+    "upload progress",
+    "loading percentage"
+  ],
+  "radio-group": [
+    "single choice",
+    "option list",
+    "pick one"
+  ],
+  "resizable": [
+    "split pane",
+    "resizable panels"
+  ],
+  "scroll-area": [
+    "scrollable region",
+    "scroll container"
+  ],
+  "select": [
+    "dropdown",
+    "choose one option",
+    "picker"
+  ],
+  "separator": [
+    "divider",
+    "horizontal rule",
+    "line between sections"
+  ],
+  "sheet": [
+    "side panel",
+    "off-canvas",
+    "drawer"
+  ],
+  "sidebar": [
+    "app navigation",
+    "side navigation"
+  ],
+  "skeleton": [
+    "loading placeholder",
+    "shimmer",
+    "content loading"
+  ],
+  "slider": [
+    "range input",
+    "volume control"
+  ],
+  "sonner": [
+    "toast",
+    "notification",
+    "snackbar",
+    "message after an action"
+  ],
+  "spinner": [
+    "loading indicator",
+    "busy spinner"
+  ],
+  "switch": [
+    "toggle switch",
+    "on and off setting",
+    "enable or disable"
+  ],
+  "table": [
+    "data table",
+    "grid of rows and columns",
+    "list of records"
+  ],
+  "tabs": [
+    "tab bar",
+    "switch between views",
+    "tabbed sections"
+  ],
+  "textarea": [
+    "multi-line text",
+    "comment box",
+    "note"
+  ],
+  "toggle-group": [
+    "segmented control",
+    "pick one of several buttons"
+  ],
+  "toggle": [
+    "toggle button",
+    "on and off button",
+    "bold or italic button"
+  ],
+  "tooltip": [
+    "hint on hover",
+    "help text",
+    "icon button label"
+  ]
+}
