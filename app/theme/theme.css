@@ -1,4 +1,4 @@
-/* Copied from github.com/mohofo7/design-theme (main + px-page, max-w-page). Update by copying theme.css, fonts.css and fonts/ again. */
+/* Copied from github.com/mohofo7/design-theme (main). Update by copying theme.css, fonts.css and fonts/ again. */
 /*
  * Poster theme for Tailwind CSS v4.
  * Usage, in your main CSS file:
@@ -37,7 +37,7 @@
   --font-weight-black: 800;
 
   /* Type: huge and tight for display; label is small caps-style. */
-  --text-display: clamp(3.5rem, 8.4vw, 8.5rem);
+  --text-display: clamp(3.5rem, 5.4vw, 5rem);
   --text-display--line-height: 0.86;
   --text-display--letter-spacing: -0.04em;
   --text-display--font-weight: 800;
@@ -60,7 +60,7 @@
   --ease-poster: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Content never gets wider than this, so big screens get margins, not bigger pages. max-w-page */
-  --container-page: 90rem;
+  --container-page: 75rem;
 }
 
 /* Accent set. Every pair below passes WCAG AA (4.5:1) for body text. */
@@ -121,6 +121,18 @@
   @media (width >= 64rem) { padding-inline: max(2rem, calc((100% - var(--container-page)) / 2 + 2rem)); }
 }
 
+/* Hero, 5/7: two children, copy then field. The split lines up with the 12 columns below it,
+   and the field runs on to the edge of the screen. The children must not set lg: horizontal padding or width. */
+@utility hero-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  @media (width >= 64rem) {
+    grid-template-columns: calc(50% - min(100%, var(--container-page)) / 12) minmax(0, 1fr);
+    & > :first-child { padding-inline: max(2rem, calc(100% - var(--container-page) * 5 / 12 + 2rem)) 2rem; }
+    & > :last-child { padding-inline: 2.5rem max(2.5rem, calc(100% - var(--container-page) * 7 / 12 + 2rem)); }
+  }
+}
+
 /* The 8px block lattice. Put it on an accent field: class="field bg-lattice". */
 @utility bg-lattice {
   background-image:
@@ -151,6 +163,15 @@
   .btn:hover { @apply bg-accent-deep; }
   .field .btn { @apply bg-on-accent text-accent; }
   .field .btn:hover { @apply bg-paper; }
+
+  /* The header's main action: a plain link over the hero, a filled accent button once the header has data-past. */
+  .nav-cta {
+    @apply -my-2 px-4 py-2 whitespace-nowrap no-underline;
+    transition: background-color 0.3s var(--ease-poster), color 0.3s var(--ease-poster);
+  }
+  .nav-cta:hover { @apply underline; }
+  [data-past] .nav-cta { @apply bg-accent text-on-accent no-underline; }
+  [data-past] .nav-cta:hover { @apply bg-accent-deep; }
 
   .tag { @apply inline-block bg-ink px-2 py-1 text-label uppercase text-paper; }
   .tag-inverse { @apply bg-on-accent text-accent; }
