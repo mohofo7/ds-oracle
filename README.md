@@ -454,7 +454,9 @@ guidelines; files in `eval/results/`):
   kit's hero image, and the preview shows the kit's teal, round corners and serif headings.
 - **Click-to-edit vs. guideline review.** In the demo recording, "Rename it to Update" was applied, then the
   guideline review flagged "Update" as inconsistent with the card's "save" wording and the repair renamed it back
-  to "Save changes". The review can undo an explicit user instruction.
+  to "Save changes". Fixed since: the studio now sends the user's follow-up instructions to the review and to the
+  repair. In a check with the same rename, the review without them said to rename the button back; with them it said
+  to change the toast and hint to "update" instead, and 3 of 3 repairs kept "Update".
 - Not measured yet: a second chat provider (for example a local Ollama model) for a provider comparison, and
   generation with guidelines off versus on.
 
@@ -471,7 +473,6 @@ guidelines; files in `eval/results/`):
   `pnpm ingest`.
 - Image input was checked with one real call, not an eval set, so how well screenshots map to components in
   general is unverified.
-- The guideline review can override what the user just asked for (see the results above).
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error
   can't be told apart from other errors reliably.
 - The rate limit is in memory per server instance (see [Deploy](#deploy)).
@@ -486,7 +487,6 @@ guidelines; files in `eval/results/`):
 ## What's next
 
 - Run the generation eval with a second provider (a local Ollama model) and publish the comparison.
-- Tell the guideline reviewer about the user's latest instruction, so a repair can't undo it.
 - Compare embedding providers (local, Voyage, Ollama) on recall@5 for both libraries.
 - A strict, shared rate limit (Vercel Firewall rule or a small KV store) for a public demo.
 - More Mantine packages (`@mantine/dates`, `@mantine/charts`) through the same ingestion path.

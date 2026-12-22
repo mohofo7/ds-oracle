@@ -59,6 +59,15 @@ it("throwing or invalid replies give no problems", async () => {
   expect((await reviewCode("c", "r", active, chat)).problems).toEqual([]);
 });
 
+it("passes the user's later instructions and tells the reviewer not to report them", async () => {
+  const { chat, seen } = fake(() => ({ findings: [] }));
+  await reviewCode("c", "r", active, chat, ["Rename the button to Update"]);
+  expect(seen[0].messages[0].content).toContain("Later instructions from the user, oldest first:\n- Rename the button to Update");
+  expect(seen[0].system).toMatch(/never report something the user explicitly asked for/);
+  await reviewCode("c", "r", active, chat);
+  expect(seen[1].messages[0].content).not.toContain("Later instructions");
+});
+
 it("system prompt: clear violations only, ignore visual style; uses guideline_review", async () => {
   const { chat, seen } = fake(() => ({ findings: [] }));
   await reviewCode("c", "r", active, chat);

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatProblems, renderProblems } from "./problems";
+import { formatProblems, renderProblems, repairFeedback } from "./problems";
 
 it("renderProblems keeps render errors and serious/critical axe violations", () => {
   expect(renderProblems({ ok: false, phase: "compile", message: "bad" })).toEqual([{ source: "render", message: "compile error: bad" }]);
@@ -22,4 +22,12 @@ it("renderProblems drops color-contrast only with skipContrast (a brand kit chos
   ] };
   expect(renderProblems(r).map((p) => p.message.split(" ")[0])).toEqual(["color-contrast", "image-alt"]);
   expect(renderProblems(r, { skipContrast: true }).map((p) => p.message.split(" ")[0])).toEqual(["image-alt"]);
+});
+
+it("tells the repair to keep the user's later instructions", () => {
+  expect(repairFeedback("- [lint]: x")).not.toContain("asked for these changes");
+  const f = repairFeedback("- [guidelines]: wording", ["Rename it to Update"]);
+  expect(f).toContain("- Rename it to Update");
+  expect(f).toContain("match the user's choice");
+  expect(repairFeedback("- x", Array.from({ length: 9 }, (_, i) => `ask ${i} ${"y".repeat(400)}`)).length).toBeLessThan(2000);
 });
