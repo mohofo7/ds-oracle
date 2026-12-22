@@ -28,26 +28,34 @@
   --color-on-accent: #ffffff;
   --color-on-accent-dim: #c9cbff;
 
-  /* Type: huge, heavy and tight for display; label is small caps-style. */
+  /* Weight falls as type gets smaller: only the hero is truly heavy, body stays 400.
+     The font-* utilities are remapped one step lighter so small bold text stays below the headings. */
+  --font-weight-medium: 500;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 800;
+
+  /* Type: huge and tight for display; label is small caps-style. */
   --text-display: clamp(3.5rem, 8.4vw, 8.5rem);
   --text-display--line-height: 0.86;
   --text-display--letter-spacing: -0.04em;
-  --text-display--font-weight: 900;
+  --text-display--font-weight: 800;
   --text-headline: clamp(2.5rem, 6vw, 5.5rem);
   --text-headline--line-height: 0.92;
   --text-headline--letter-spacing: -0.04em;
-  --text-headline--font-weight: 900;
+  --text-headline--font-weight: 700;
   --text-title: clamp(1.25rem, 2.2vw, 1.75rem);
   --text-title--line-height: 1.1;
   --text-title--letter-spacing: -0.02em;
-  --text-title--font-weight: 800;
+  --text-title--font-weight: 600;
   --text-figure: clamp(1.25rem, 2.2vw, 2rem);
   --text-figure--line-height: 1.1;
-  --text-figure--font-weight: 700;
+  --text-figure--font-weight: 500;
   --text-label: 0.8125rem;
   --text-label--line-height: 1.5;
   --text-label--letter-spacing: 0.06em;
-  --text-label--font-weight: 800;
+  --text-label--font-weight: 500;
 
   --ease-poster: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -101,6 +109,7 @@
   .field :focus-visible { outline-color: var(--color-on-accent); }
   h1, h2, h3 { text-wrap: balance; }
   h1, h2 { word-spacing: 0.12em; }
+  b, strong { font-weight: var(--font-weight-bold); }
   a { text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
   code, pre, kbd, td { font-variant-numeric: tabular-nums; }
 }
@@ -158,7 +167,7 @@
   .steps > li::before {
     @apply mb-4 block text-accent-text;
     content: counter(step);
-    font: 900 4rem/1 var(--font-sans);
+    font: 700 4rem/1 var(--font-sans);
     letter-spacing: -0.04em;
   }
 }
