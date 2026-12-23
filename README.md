@@ -482,18 +482,18 @@ Results so far:
   Mantine: 106 of 244 demos, mostly `color-contrast` (80: the default filled shade 6 and `c="dimmed"` text
   miss WCAG AA on white), then `aria-input-field-name` (15) and `button-name` (9). The Mantine prompt tells the
   model to use shade 8 and `gray.7` for that reason.
-Real-model results (2026-12-21, Claude Sonnet 5.5 for chat, local all-MiniLM-L6-v2 for embeddings, built-in
-guidelines; files in `eval/results/`):
+Real-model results (generation 2026-12-23; Claude Sonnet 5.5 for chat, local all-MiniLM-L6-v2 for
+embeddings, built-in guidelines; files in `eval/results/`):
 
 | | shadcn/ui | Mantine |
 |---|---:|---:|
 | Retrieval recall@5 (search alone; 2026-12-22, after the search changes below) | 0.535 | 0.404 |
-| Generation: first-pass success | 20% | 25% |
-| Generation: final success (up to 3 repairs) | 85% (17/20) | 90% (18/20) |
-| Average repairs | 1.40 | 1.60 |
-| Component recall / precision | 0.88 / 0.40 | 0.87 / 0.20 |
-| Renders in the preview frame (`pnpm eval:render`) | 19/20 | 19/20 |
-| Tokens and seconds per query | 61k, 78 s | 61k, 70 s |
+| Generation: first-pass success | 25% | 25% |
+| Generation: final success (up to 3 repairs) | 95% (19/20) | 100% (20/20) |
+| Average repairs | 1.15 | 1.60 |
+| Component recall / precision | 0.85 / 0.48 | 0.90 / 0.21 |
+| Renders in the preview frame (`pnpm eval:render`, 2026-12-21) | 19/20 | 19/20 |
+| Tokens and seconds per query | 52k, 65 s | 68k, 81 s |
 
 - **Search alone is weak, the planner is not.** Recall@5 from embeddings alone was 0.358 (shadcn) and 0.386
   (Mantine): generic parts such as `button`, `card` and `label` rarely ranked in the top 5 for a whole-screen
@@ -501,18 +501,18 @@ guidelines; files in `eval/results/`):
   in button") and each component scores the average of its similarity to the whole query and to its best part;
   components used in the top 3 hits' examples get credit (`label` from `input`); and shadcn records get common
   UI words (`lib/ingest/shadcn-keywords.json`, like Mantine's own search tags). On 8 new requests written after
-  tuning, shadcn went from 0.25 to 0.49. Mantine gains less: its 100+ components crowd the top 5. The generation
-  numbers in this table were measured before these changes. The
-  planner, which sees the whole catalog with search hints, reaches 0.87 to 0.88 component recall. Low precision
-  means the model uses more components than the expected list, mostly reasonable extras.
+  tuning, shadcn went from 0.25 to 0.49. Mantine gains less: its 100+ components crowd the top 5.
+  Final success rose from 85% (shadcn) and 90% (Mantine) on 2026-12-21 to 95% and 100%; that run predates
+  both these changes and the 16,000-token generator limit, so the gain is not search alone. The planner, which
+  sees the whole catalog with search hints, reaches 0.85 to 0.90 component recall. Low precision means the model uses more components than the expected list, mostly reasonable extras.
 - **The repair loop does the work.** Only a fifth to a quarter of drafts are clean; three repairs take that to
-  85 to 90%. The commonest first-pass problems are type errors on component props and axe findings.
-- **Weakest cases.** `project-tabs` failed in both libraries: the file grew past the 8,000-token output limit
-  (Sonnet 5.5 thinks within that limit) and was cut off, so every attempt was a syntax error. The generator now
-  gets 16,000 tokens; the gallery reruns of `project-tabs` below use it. Also unresolved after 3 repairs:
-  shadcn `chat` (a bare `<textarea>`) and `app-shell` (axe `scrollable-region-focusable`), Mantine
-  `dashboard-kpis` (`color-contrast`). Lowest component recall: Mantine `editor-toolbar` (0.33, plain
-  buttons instead of `ActionIcon` and `SegmentedControl`) and `booking` (0.50).
+  95 to 100%. The commonest first-pass problems are type errors on component props and axe findings.
+- **Weakest cases.** The 16,000-token generator limit fixed `project-tabs`, which failed in both libraries
+  in the 2026-12-21 run (the file was cut off at 8,000 tokens). Unresolved after 3 repairs: shadcn `chat` (a
+  bare `<textarea>`; `Textarea` and `ScrollArea` not used). Mantine `booking` passed with one guideline finding
+  left (no confirm step on cancel). Lowest component recall: Mantine `editor-toolbar` (0.33, plain buttons
+  instead of `ActionIcon` and `SegmentedControl`), shadcn `dashboard-kpis` (0.50, no `Chart`) and `save-toast`
+  (0.50, no `Sonner`). One Mantine guideline review reply had no JSON after a retry; that run went on without it.
 - **Guideline retrieval** (`pnpm eval:retrieval --guidelines`, recall@3): Carbon 0.83, GOV.UK 0.67, Primer 0.46.
 - **Image input** works with Claude Sonnet 5.5: a screenshot of a sign-up card (name, email, plan select, terms
   checkbox, button) planned the matching `card`, `field`, `input`, `native-select`, `checkbox` and
