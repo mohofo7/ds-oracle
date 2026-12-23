@@ -215,6 +215,40 @@ export default function Landing() {
   await expect(preview.getByRole("alert")).toHaveCount(0);
 });
 
+test("preview: clearing the kit or editing during an accessibility check is not a runtime error", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "Brand" }).click();
+  await page.getByLabel("Kit file").setInputFiles("tests/e2e/brand-kit.fixture.json");
+  await expect(page.getByLabel("Organization name")).toHaveValue("Acme");
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  // Each accessibility check now takes at least a second, and counts itself.
+  await frame.locator("html").evaluate(() => {
+    const w = window as unknown as { axe: { configure(spec: unknown): void }; checks: number };
+    w.checks = 0;
+    w.axe.configure({
+      checks: [{ id: "slow", evaluate(this: { async(): (ok: boolean) => void }) { w.checks++; setTimeout(this.async(), 1000, true); } }],
+      rules: [{ id: "slow", selector: "#root", any: ["slow"], metadata: { description: "slow", help: "slow" } }],
+    });
+  });
+  const checks = () => frame.locator("html").evaluate(() => (window as unknown as { checks: number }).checks);
+  const preview = page.getByRole("region", { name: "Preview" });
+  const code = (text: string) => `import { Logo } from "@/brand"\n\nexport default function Page() {\n  return <main><Logo /><p>${text}</p></main>\n}\n`;
+
+  await page.getByLabel("Generated code").fill(code("First"));
+  await expect.poll(checks).toBe(1);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect.poll(checks).toBe(2);
+  await expect(preview.getByRole("status")).toHaveText(/^rendered/);
+  await expect(preview.getByRole("alert")).toHaveCount(0);
+
+  await page.getByLabel("Generated code").fill(code("Second"));
+  await expect.poll(checks).toBe(3);
+  await page.getByLabel("Generated code").fill(code("Third"));
+  await expect.poll(checks).toBe(4);
+  await expect(preview.getByRole("status")).toHaveText(/^rendered/);
+  await expect(preview.getByRole("alert")).toHaveCount(0);
+});
+
 const HAND_WRITTEN = `import { Button } from "@/components/ui/button"
 
 export default function Page() {
