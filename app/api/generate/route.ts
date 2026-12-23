@@ -8,6 +8,7 @@ import { IndexMismatchError } from "@/lib/retrieve";
 import type { Problem } from "@/lib/validate/problems";
 import { reviewCode } from "@/lib/generate/review";
 import { IMAGE_ONLY_REQUEST, ImageSchema, imageErrorMessage } from "@/lib/generate/image";
+import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
 import { hasAnyGuidelines, selectGuidelines } from "@/lib/server/guidelines";
 import { DEFAULT_GUIDELINES } from "@/lib/guidelines/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
@@ -16,7 +17,7 @@ import { checkAccess } from "@/lib/server/access";
 import { clientKey, generateLimiter } from "@/lib/server/rate-limit";
 
 const Body = z.object({
-  /** May be empty when an image is attached. */
+  /** May be empty when an image or an existing screen is sent. */
   prompt: z.string().trim().max(2000).default(""),
   /** A provider id from GET /api/providers; the default when absent. */
   provider: z.string().max(200).optional(),
@@ -35,9 +36,11 @@ const Body = z.object({
   guidelines: GuidelineSettingsSchema.optional(),
   /** A screenshot or mockup to rebuild, sent with the first request and every revision. Never stored or logged. */
   image: ImageSchema.optional(),
+  /** The code of an existing screen to rebuild with the library, sent with the first request only. Never stored or logged. */
+  source: z.string().trim().min(1).max(MAX_SOURCE_CHARS).optional(),
   /** The org's brand kit summary: name, whether there is a logo, image names and labels. Never the assets. */
   brand: BrandSummarySchema.optional(),
-}).refine((b) => b.image || b.prompt.length >= 3);
+}).refine((b) => b.image || b.source || b.prompt.length >= 3);
 
 /**
  * POST { prompt, provider?, library?, revise? } streams NDJSON events: plan, context, code (deltas), done; or error.
@@ -55,9 +58,9 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
-  const { provider, library, revise: rev, review: rv, guidelines: settings, image, brand } = parsed.data;
-  const prompt = parsed.data.prompt || IMAGE_ONLY_REQUEST;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, brand } = parsed.data;
+  const prompt = parsed.data.prompt || (source ? SOURCE_ONLY_REQUEST : IMAGE_ONLY_REQUEST);
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
   let deps: GenerateDeps;
@@ -82,7 +85,7 @@ export async function POST(request: Request) {
     }
     yield { type: "review", problems: r.problems, usage: r.usage };
   }
-  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image);
+  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image, source);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {

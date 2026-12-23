@@ -139,3 +139,16 @@ it("generate with a brand sends the @/brand module in the generator system promp
   expect(seen[1].system).toContain('"@/brand"');
   expect(seen[0].messages[0].content).toContain("Acme");
 });
+
+it("generate with an existing screen sends its code to the planner and the generator, and keeps the components it uses", async () => {
+  const source = `import { Input } from "@/components/ui/input"\nimport { Card } from "antd"\nexport default () => <Card>\`\`\`<Input /></Card>`;
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  const { chat, seen } = fakeChat(plan, "x");
+  const events: GenerateEvent[] = [];
+  for await (const e of generate("fix it", { chat, catalog, tokens, search: async () => ["button"] }, undefined, source)) events.push(e);
+
+  for (const req of seen) expect(req.messages[0].content).toContain("````\n" + source + "\n````"); // a fence the code can't close
+  expect(seen[0].messages[0].content).not.toContain("Search suggests");
+  expect(events[1]).toEqual({ type: "context", components: ["card", "input"], guidelines: [] });
+  expect(seen[1].system).toContain('"@/components/ui/input"');
+});

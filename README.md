@@ -15,7 +15,7 @@ real model output. `pnpm demo:record` without `DEMO_URL` records against the fak
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -175,7 +175,7 @@ them; the studio and `/search` have a library switcher.
    and the library's style rules, and writes one TSX file that default-exports a component, imports only
    those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider?, library?, guidelines?, image? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`POST /api/generate { prompt, provider?, library?, guidelines?, image?, source? }` streams NDJSON: `plan`, `context`, `code` deltas, then
 `done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
 asks the generator to update its previous code: the feedback is either a validation report (repair) or the
 user's follow-up instruction. With `review: { plan, code }` it makes one guideline-review call instead (see
@@ -201,6 +201,22 @@ and the selected library rebuilds that screen. Text is optional with an image; w
   re-encodes larger files as JPEG before upload; the API accepts up to 4 M base64 characters (about 3 MB). The server
   does not store or log images; the browser keeps the screenshot with the saved design.
 - API: `image: { mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: "<base64>" }`.
+
+## Fix an existing screen
+
+Paste a screen's TSX into the studio's Code panel. It is checked and rendered at once, so you see what breaks the design
+system. "Fix this screen" then rewrites it with the selected library, through the same planning, checks and repairs as a
+new request. You can add an instruction ("and split it into tabs") or leave it empty.
+
+- **What it keeps**: visible text, fields, actions, state, handlers and layout. Library components the file already
+  imports stay available to the model. Your original is saved as v1 in the history, and a failed call leaves your code
+  in the editor.
+- **One file, on its own**: the preview can't load your app's modules, and generated components take no props. The model
+  is told to use inline sample data there and to leave a comment with the original (`// was: useUsers() from "@/hooks/use-users"`),
+  so wiring the screen back into your app is manual.
+- **Limits**: 30,000 characters, because the rewritten file has to fit in the model's output limit. The code goes to the model
+  provider with the first request; the server does not store or log it.
+- API: `source: "<tsx>"` next to `prompt`, which may then be empty.
 
 ## Guidelines
 
@@ -486,6 +502,8 @@ guidelines; files in `eval/results/`):
   that model's blind spots. A yardstick review that fails reads as 0 findings, which flatters that run.
 - A corpus whose index is missing gives no guidance, with one server warning; run `pnpm vendor` and
   `pnpm ingest`.
+- Fixing an existing screen has only been tested with a fake model, so how faithfully a real model keeps behavior is
+  unmeasured. Compare the result with v1 before you use it.
 - Image input was checked with one real call, not an eval set, so how well screenshots map to components in
   general is unverified.
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error

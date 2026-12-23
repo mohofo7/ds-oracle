@@ -12,6 +12,7 @@ import { designFile, parseDesignFile } from "@/lib/client/design-file";
 import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
 import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
+import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
 import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
@@ -54,6 +55,7 @@ interface Turn extends Omit<SavedTurn, "image"> {
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
 const SAVE_DEBOUNCE_MS = 300;
+const EXAMPLE_REQUEST = "Settings page with a profile form and a danger zone";
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
 const checkbox = "size-4 accent-accent";
@@ -108,7 +110,7 @@ export function Studio() {
   const [accessCode, setAccessCode] = useState("");
   const [provider, setProvider] = useState("");
   const [library, setLibrary] = useState<LibraryId>("shadcn");
-  const [input, setInput] = useState("Settings page with a profile form and a danger zone");
+  const [input, setInput] = useState(EXAMPLE_REQUEST);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -214,7 +216,7 @@ export function Studio() {
 
   /** The current design as it is saved and exported, without its screenshot. */
   const designContent = () => ({
-    title: (request || turns.find((t) => t.role === "user")?.text || "Untitled design").slice(0, 80),
+    title: ((request === SOURCE_ONLY_REQUEST && plan?.summary) || request || turns.find((t) => t.role === "user")?.text || "Untitled design").slice(0, 80),
     library,
     provider,
     request,
@@ -343,20 +345,35 @@ export function Studio() {
 
   const removeImage = () => setImage(null);
 
-  const canSend = (text: string) => text.trim().length >= 3 || (!plan && !!image);
+  /** Code without a plan is a screen the user pasted: the first turn rebuilds it instead of starting from nothing. */
+  const fixing = !plan && !!code.trim() && !busy;
+
+  const canSend = (text: string) => text.trim().length >= 3 || (!plan && (!!image || fixing));
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const instruction = input.trim();
     if (!canSend(instruction) || busy) return;
     const first = !plan;
+    const source = fixing ? code : undefined;
+    if (source && source.trim().length > MAX_SOURCE_CHARS) {
+      return setError(`This file is too long to fix in one go (${source.trim().length.toLocaleString("en")} characters, the limit is ${MAX_SOURCE_CHARS.toLocaleString("en")}). Paste a smaller part of the screen.`);
+    }
     const scoped = first ? instruction : followUp(instruction, mentions);
-    setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : instruction, image: first ? image?.url : undefined }]);
+    setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : source ? `Fix this screen${instruction && `: ${instruction}`}` : instruction, image: first ? image?.url : undefined }]);
     setInput("");
     setError(null);
     setMentions([]);
     setSelecting(false);
+    let good = code; // what the editor goes back to when a call fails halfway through streaming
     try {
+      let before = "";
+      if (source) {
+        setBusy("Checking your screen…");
+        const found = (await check(source))?.filter(isMechanical).length;
+        if (found) before = `Your screen had ${found} problem${found > 1 ? "s" : ""}. `;
+        if (versions.at(-1)?.code !== source) saveVersion(source, "Your screen");
+      }
       let p = plan;
       let req = request;
       const asked = first ? [] : [...instructions, instruction].slice(-20);
@@ -367,10 +384,10 @@ export function Studio() {
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
-        const r = await callGenerate({ prompt: instruction, ...body, image: img }, accessCode, setCode);
+        const r = await callGenerate({ prompt: instruction, ...body, image: img, source }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         p = r.plan ?? null;
-        req = instruction || IMAGE_ONLY_REQUEST; // review calls carry no image, so they need the text
+        req = instruction || (source ? SOURCE_ONLY_REQUEST : IMAGE_ONLY_REQUEST); // review calls carry no image, so they need the text
         c = r.code;
         setPlan(p);
         setRequest(req);
@@ -380,6 +397,7 @@ export function Studio() {
         c = r.code;
       }
       setCode(c);
+      good = c;
       // Validate, and feed problems back to the model until clean or out of retries.
       const attempts: number[] = [];
       const guidelineAttempts: number[] = [];
@@ -403,6 +421,7 @@ export function Studio() {
         const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         c = r.code;
+        good = c;
         setCode(c);
       }
       setUsedGuidelines(seen);
@@ -411,10 +430,11 @@ export function Studio() {
       const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
       setTurns((t) => [
         ...t,
-        { role: "assistant", text: `${summary}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
+        { role: "assistant", text: `${summary}${before}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
       ]);
-      saveVersion(c, (instruction || "From image").slice(0, 60));
+      saveVersion(c, (instruction || (source ? "Fixed" : "From image")).slice(0, 60));
     } catch (err) {
+      setCode(good);
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
@@ -422,6 +442,8 @@ export function Studio() {
   }
 
   function edit(next: string) {
+    // The example request isn't about the screen the user just pasted.
+    if (!plan && !code && input === EXAMPLE_REQUEST) setInput("");
     setCode(next);
     clearTimeout(editTimer.current);
     editTimer.current = setTimeout(() => void check(next), EDIT_DEBOUNCE_MS);
@@ -482,6 +504,7 @@ export function Studio() {
               <p className="m-0 max-w-[44ch]">
                 It is planned, written with {LIBRARIES[library].title} components only, then checked and repaired until the problem count hits zero.
               </p>
+              <p className="m-0 max-w-[44ch]">Already have a screen? Paste its code into the Code panel to see what breaks the design system, then fix it.</p>
             </li>
           )}
           {turns.map((t, i) => (
@@ -543,7 +566,7 @@ export function Studio() {
           )}
           <form onSubmit={send} className="flex flex-col gap-2">
             <label htmlFor="prompt" className="font-bold">
-              {plan ? "Ask for a change" : "Describe the UI"}
+              {plan ? "Ask for a change" : fixing ? "Anything else to change? (optional)" : "Describe the UI"}
             </label>
             {mentions.length > 0 && (
               <ul aria-label="Mentioned components" className="m-0 flex list-none flex-wrap gap-1 p-0">
@@ -585,13 +608,13 @@ export function Studio() {
                 e.preventDefault();
                 void attach(e.dataTransfer.files[0]);
               }}
-              placeholder={plan ? undefined : "Describe the UI, or attach, paste or drop a screenshot"}
+              placeholder={plan || fixing ? undefined : "Describe the UI, or attach, paste or drop a screenshot"}
               rows={3}
               className={`${field} resize-y`}
             />
             <div className="flex flex-wrap items-center gap-2">
               <button type="submit" disabled={!!busy || access === "off" || !canSend(input)} className={primary}>
-                {plan ? "Send" : "Generate"}
+                {plan ? "Send" : fixing ? "Fix this screen" : "Generate"}
               </button>
               {!plan && (
                 <>
@@ -769,7 +792,7 @@ export function Studio() {
           readOnly={!!busy}
           spellCheck={false}
           wrap="off"
-          placeholder="Generated code appears here. Edit it to update the preview."
+          placeholder="Generated code appears here. To fix a screen you already have, paste its code."
           className="min-h-[320px] flex-1 resize-none bg-well p-4 font-mono text-[0.8125rem] leading-relaxed text-paper [font-variant-ligatures:none] caret-on-accent-dim placeholder:text-ink-dim focus-visible:outline-offset-[-3px]"
         />
         {problems.length > 0 && (
