@@ -328,3 +328,45 @@ export default function Page() {
   await blocked;
   expect(hits).toEqual([]);
 });
+
+test("fix a screen: pasted code is checked, kept as v1, rewritten, and survives a failed call", async ({ page }) => {
+  const mine = `import { useState } from "react"
+import { useUser } from "@/hooks/use-user"
+
+export default function MyProfile() {
+  const [name, setName] = useState(useUser().name)
+  return <div style={{ color: "#ff0000" }}><input value={name} onChange={(e) => setName(e.target.value)} /><button>Save</button></div>
+}
+`;
+  const bodies: { prompt: string; source?: string; revise?: unknown }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/generate")) bodies.push(r.postDataJSON());
+  });
+  await page.goto("/studio");
+  const editor = page.getByLabel("Generated code");
+  await editor.fill(mine);
+  await expect(page.getByRole("region", { name: "Problems" })).toContainText("no-bare-html: use <Button>");
+  // The example request is gone, so it isn't sent along by mistake.
+  const wish = page.getByLabel("Anything else to change? (optional)");
+  await expect(wish).toHaveValue("");
+
+  // Without the access code the call is refused: the pasted code stays.
+  await page.getByRole("button", { name: "Fix this screen" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat.getByRole("alert")).toContainText("access code");
+  await expect(editor).toHaveValue(mine);
+
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByRole("button", { name: "Fix this screen" }).click();
+  await expect(chat).toContainText(/Your screen had \d+ problems\. No problems found\./, { timeout: 60_000 });
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history).toContainText("Your screen");
+  await expect(history).toContainText("v2");
+  await expect(history).not.toContainText("v3");
+  expect(bodies[1].prompt).toBe("");
+  expect(bodies[1].source).toBe(mine);
+  expect(bodies.filter((b) => b.revise).length).toBeGreaterThan(0);
+  expect(bodies.slice(2).every((b) => b.source === undefined)).toBe(true);
+  await page.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(editor).toHaveValue(mine);
+});

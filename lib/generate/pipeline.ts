@@ -4,7 +4,7 @@ import type { UsedGuideline } from "../guidelines/types";
 import type { ActiveGuidelines } from "../server/guidelines";
 import { completeJson } from "../providers/structured";
 import type { ChatImage, ChatProvider, Usage } from "../providers/types";
-import { extractCode } from "./analyze";
+import { analyzeImports, extractCode } from "./analyze";
 import { generatorSystem, generatorUser, PlanSchema, plannerSystem, plannerUser, type Plan } from "./prompts";
 
 export type GenerateEvent =
@@ -51,8 +51,19 @@ export function contextFor(plan: Plan, catalog: Catalog): ComponentRecord[] {
   return catalog.components.filter((c) => wanted.has(c.name));
 }
 
-/** Planner (structured) then generator (streamed). Yields events for the API route and the eval. */
-export async function* generate(request: string, deps: GenerateDeps, image?: ChatImage): AsyncGenerator<GenerateEvent> {
+/** Library components the pasted screen already uses stay available, even when the planner leaves them out. */
+function keepUsed(plan: Plan, source: string, catalog: Catalog): Plan {
+  const planned = new Set(plan.parts.flatMap((p) => p.components));
+  const components = analyzeImports(source, catalog).used.filter((c) => !planned.has(c));
+  if (!components.length) return plan;
+  return { ...plan, parts: [...plan.parts, { name: "Already in the screen", purpose: "Keep these where they fit", components, reason: "The existing screen uses them." }] };
+}
+
+/**
+ * Planner (structured) then generator (streamed). Yields events for the API route and the eval.
+ * With `source`, the code of an existing screen, both rewrite that screen instead of starting from nothing.
+ */
+export async function* generate(request: string, deps: GenerateDeps, image?: ChatImage, source?: string): AsyncGenerator<GenerateEvent> {
   const images = image && [image];
   const usage = { inputTokens: 0, outputTokens: 0 };
   const add = (u: Usage) => {
@@ -61,15 +72,16 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   };
 
   const t0 = performance.now();
-  const hints = deps.search ? await deps.search(request, 10).catch(() => []) : [];
+  const hints = deps.search && !source ? await deps.search(request, 10).catch(() => []) : [];
   const planned = await completeJson(
     deps.chat,
-    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints, !!image, deps.brand), images }], maxTokens: 1500, temperature: 0 },
+    { system: plannerSystem(deps.catalog), messages: [{ role: "user", content: plannerUser(request, hints, !!image, deps.brand, source), images }], maxTokens: 1500, temperature: 0 },
     PlanSchema,
     "ui_plan",
   );
   add(planned.usage);
-  const { plan, unknown } = cleanPlan(planned.data, deps.catalog);
+  const { plan: cleaned, unknown } = cleanPlan(planned.data, deps.catalog);
+  const plan = source ? keepUsed(cleaned, source, deps.catalog) : cleaned;
   yield { type: "plan", plan, unknownCandidates: unknown };
 
   const docs = contextFor(plan, deps.catalog);
@@ -80,7 +92,7 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   let reply = "";
   for await (const chunk of deps.chat.stream({
     system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
-    messages: [{ role: "user", content: generatorUser(request, plan, !!image), images }],
+    messages: [{ role: "user", content: generatorUser(request, plan, !!image, source), images }],
     maxTokens: GENERATOR_MAX_TOKENS,
     temperature: 0.2,
   })) {
