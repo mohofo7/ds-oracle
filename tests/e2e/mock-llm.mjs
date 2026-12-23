@@ -71,6 +71,24 @@ const MANTINE_DRAFT = MANTINE_CODE.replace("<Button", '<Text c="#ff0000">Unsaved
 // The first draft breaks the no-raw-color rule, so the repair loop has something to fix.
 const DRAFT = CODE.replace("<CardFooter>", '<CardFooter className="gap-2">\n        <p className="text-red-500">Unsaved</p>');
 
+// A screen with states. In the draft only the error state has a problem (a button without a name), so it takes a check of every state to find it.
+const STATES_CODE = `import { Alert, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+
+export default function Orders({ state = "ready" }: { state?: "ready" | "loading" | "empty" | "error" }) {
+  return (
+    <div className="grid gap-4 p-6">
+      <h1>Orders</h1>
+      {state === "ready" && <p>Order 1001</p>}
+      {state === "loading" && <div role="status"><span className="sr-only">Loading orders</span><Skeleton className="h-6 w-40" /></div>}
+      {state === "empty" && <p>No orders yet</p>}
+      {state === "error" && <Alert><AlertTitle>Orders did not load</AlertTitle><Button aria-label="Try again">Try again</Button></Alert>}
+    </div>
+  )
+}`;
+const STATES_DRAFT = STATES_CODE.replace('<Button aria-label="Try again">Try again</Button>', "<Button></Button>");
+
 const usage = { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 };
 
 http
@@ -97,6 +115,7 @@ http
       let code = last.includes("Validation found") ? (mantine ? MANTINE_CODE : CODE) : mantine ? MANTINE_DRAFT : DRAFT;
       if (last.includes("Validation found") && last.includes("ux-button-verb")) code = code.replace(">Save<", ">Save profile<");
       if (/Change only these elements[\s\S]*@Button:\d+[\s\S]*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
+      if ((b.messages?.[0]?.content ?? "").includes("only prop is the optional `state`")) code = last.includes("In the error state: button-name") ? STATES_CODE : STATES_DRAFT;
       // Lets a test see which configured model answered.
       if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);
       const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + code + "\n```";

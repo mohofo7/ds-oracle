@@ -5,6 +5,7 @@ import type { ActiveGuidelines } from "../server/guidelines";
 import { completeJson } from "../providers/structured";
 import type { ChatImage, ChatProvider, Usage } from "../providers/types";
 import { analyzeImports, extractCode } from "./analyze";
+import { STATE_COMPONENTS } from "./states";
 import { generatorSystem, generatorUser, PlanSchema, plannerSystem, plannerUser, type Plan } from "./prompts";
 
 export type GenerateEvent =
@@ -23,6 +24,8 @@ export interface GenerateDeps {
   guidelines?: (request: string, plan: Plan) => Promise<ActiveGuidelines>;
   /** The org's brand kit summary (names and labels only); absent means today's prompts, byte for byte. */
   brand?: BrandSummary;
+  /** Also write loading, empty and error states, shown through a `state` prop. */
+  states?: boolean;
 }
 
 // Room for a long file plus the thinking that newer models (Claude Sonnet 5.5) do by default within max_tokens.
@@ -46,8 +49,8 @@ export function cleanPlan(plan: Plan, catalog: Catalog): { plan: Plan; unknown: 
   return { plan: { ...plan, parts }, unknown: [...unknown] };
 }
 
-export function contextFor(plan: Plan, catalog: Catalog): ComponentRecord[] {
-  const wanted = new Set(plan.parts.flatMap((p) => p.components));
+export function contextFor(plan: Plan, catalog: Catalog, states = false): ComponentRecord[] {
+  const wanted = new Set([...plan.parts.flatMap((p) => p.components), ...(states ? STATE_COMPONENTS[catalog.id ?? "shadcn"] : [])]);
   return catalog.components.filter((c) => wanted.has(c.name));
 }
 
@@ -84,14 +87,14 @@ export async function* generate(request: string, deps: GenerateDeps, image?: Cha
   const plan = source ? keepUsed(cleaned, source, deps.catalog) : cleaned;
   yield { type: "plan", plan, unknownCandidates: unknown };
 
-  const docs = contextFor(plan, deps.catalog);
+  const docs = contextFor(plan, deps.catalog, deps.states);
   const gl = await activeGuidelines(deps, request, plan);
   yield { type: "context", components: docs.map((d) => d.name), guidelines: usedGuidelines(gl) };
 
   const t1 = performance.now();
   let reply = "";
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand, deps.states),
     messages: [{ role: "user", content: generatorUser(request, plan, !!image, source), images }],
     maxTokens: GENERATOR_MAX_TOKENS,
     temperature: 0.2,
@@ -119,14 +122,14 @@ export async function* revise(
   image?: ChatImage,
 ): AsyncGenerator<ReviseEvent> {
   const { plan: clean } = cleanPlan(plan, deps.catalog);
-  const docs = contextFor(clean, deps.catalog);
+  const docs = contextFor(clean, deps.catalog, deps.states);
   const gl = await activeGuidelines(deps, request, clean);
   yield { type: "context", components: docs.map((d) => d.name), guidelines: usedGuidelines(gl) };
   const t0 = performance.now();
   let reply = "";
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
   for await (const chunk of deps.chat.stream({
-    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand),
+    system: generatorSystem(deps.catalog, docs, deps.tokens, gl, deps.brand, deps.states),
     messages: [
       { role: "user", content: generatorUser(request, clean, !!image), images: image && [image] },
       { role: "assistant", content: "```tsx\n" + code.trim() + "\n```" },

@@ -38,6 +38,8 @@ const Body = z.object({
   image: ImageSchema.optional(),
   /** The code of an existing screen to rebuild with the library, sent with the first request only. Never stored or logged. */
   source: z.string().trim().min(1).max(MAX_SOURCE_CHARS).optional(),
+  /** Also write loading, empty and error states, shown through a `state` prop. */
+  states: z.boolean().optional(),
   /** The org's brand kit summary: name, whether there is a logo, image names and labels. Never the assets. */
   brand: BrandSummarySchema.optional(),
 }).refine((b) => b.image || b.source || b.prompt.length >= 3);
@@ -58,8 +60,8 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
-  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, brand } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), states?: boolean, image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, states, brand } = parsed.data;
   const prompt = parsed.data.prompt || (source ? SOURCE_ONLY_REQUEST : IMAGE_ONLY_REQUEST);
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
   try {
     const lib = getLibrary(library);
     deps = {
-      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library), brand,
+      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library), brand, states,
       guidelines: (r, p) => selectGuidelines(r, p, lib.catalog, settings ?? DEFAULT_GUIDELINES),
     };
   } catch (e) {

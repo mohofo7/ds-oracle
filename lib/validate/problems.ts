@@ -1,3 +1,5 @@
+import type { UiState } from "../ui-states";
+
 export type MechanicalSource = "typecheck" | "lint" | "axe" | "render";
 export type GuidelineProblemSource = "ux" | "guidelines";
 export interface Problem {
@@ -28,6 +30,10 @@ export function renderProblems(r: RenderOutcome, opts: { skipContrast?: boolean 
     .filter((v) => (v.impact === "serious" || v.impact === "critical") && !(opts.skipContrast && v.id === "color-contrast"))
     .map((v) => ({ source: "axe", message: `${v.id} (${v.impact}): ${v.help}. Elements: ${v.targets.join(", ")}` }));
 }
+
+/** Problems of one extra state that the normal screen doesn't have too, so shared ones are reported once. */
+export const stateProblems = (state: UiState, found: Problem[], known: Problem[]): Problem[] =>
+  found.filter((p) => !known.some((k) => k.source === p.source && k.message === p.message)).map((p) => ({ ...p, message: `In the ${state} state: ${p.message}` }));
 
 /** One line per problem, for the generator and the UI. Capped so a broken file can't flood the prompt. */
 export function formatProblems(problems: Problem[], max = 30): string {

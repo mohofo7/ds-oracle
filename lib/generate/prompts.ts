@@ -161,12 +161,20 @@ Guidelines apply to structure, behavior, hierarchy and wording only, never to vi
 ${groups.join("\n\n")}`;
 }
 
-export function generatorSystem(catalog: Catalog, docs: ComponentRecord[], tokens: Tokens, guidelines?: ActiveGuidelines, brand?: BrandSummary): string {
+const STATES_RULE = `- Default-export one function component whose only prop is the optional \`state\`, with exactly this signature: \`export default function Name({ state = "ready" }: { state?: "ready" | "loading" | "empty" | "error" })\`. The file must render each state:
+  - ready: the normal screen with sample data.
+  - loading: skeletons in the shape of the content they replace, with one text for screen readers that says what is loading.
+  - empty: no data yet. Say so, and offer the action that adds the first item.
+  - error: loading failed. Say what went wrong in plain words and offer a retry button.
+  Keep what doesn't depend on the data (header, navigation, page title) in place in every state. Leave a state out of the type and the code only if it makes no sense for this screen, such as empty on a sign-in form.
+-`;
+
+export function generatorSystem(catalog: Catalog, docs: ComponentRecord[], tokens: Tokens, guidelines?: ActiveGuidelines, brand?: BrandSummary, states = false): string {
   const allowed = [...new Set([...docs.map((d) => d.importPath), ...extraImports(catalog), ...(brand ? [BRAND_MODULE] : [])])];
   return `You write a single React + TypeScript (TSX) file that builds the requested UI from the ${catalog.library} components below.
 
 Rules:
-- Default-export one function component that takes no props. Put sample data inline.
+${states ? STATES_RULE : "- Default-export one function component that takes no props."} Put sample data inline.
 - Import only from: ${allowed.map((a) => `"${a}"`).join(", ")}. Import only names listed in each component's import line.
 ${styleRules(catalog, tokens, brand).map((r) => `- ${r}`).join("\n")}
 - No data fetching, no external URLs (images included), no next/* imports, no "use client" directive.

@@ -370,3 +370,39 @@ export default function MyProfile() {
   await page.getByRole("button", { name: "Restore version 1" }).click();
   await expect(editor).toHaveValue(mine);
 });
+
+test("states: added to an existing design, each one checked and repaired, with a switch in the preview", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("A list of orders");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history).toContainText("v1", { timeout: 60_000 });
+  const states = page.getByRole("group", { name: "State" });
+  await expect(states).toHaveCount(0);
+
+  // With the option on, an empty message is enough.
+  const send = page.getByRole("button", { name: "Send" });
+  await expect(send).toBeDisabled();
+  await page.getByLabel("Include loading, empty and error states").check();
+  await send.click();
+  await expect(history).toContainText("v2", { timeout: 60_000 });
+  await expect(chat).toContainText("Add loading, empty and error states.");
+  await expect(chat).toContainText("Problems per attempt: 1 → 0");
+
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(states.getByRole("button")).toHaveText(["Ready", "Loading", "Empty", "Error"]);
+  await expect(frame.getByText("Order 1001")).toBeVisible();
+  await states.getByRole("button", { name: "Error" }).click();
+  await expect(frame.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(frame.getByText("Order 1001")).toHaveCount(0);
+
+  // An edit keeps the state in view; taking the prop away takes the switch away.
+  const editor = page.getByLabel("Generated code");
+  await editor.fill((await editor.inputValue()).replace("Orders did not load", "Orders are unavailable"));
+  await expect(frame.getByText("Orders are unavailable")).toBeVisible();
+  await editor.fill(HAND_WRITTEN);
+  await expect(frame.getByRole("button", { name: "Shared hello" })).toBeVisible();
+  await expect(states).toHaveCount(0);
+});

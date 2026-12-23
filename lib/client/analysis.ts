@@ -1,11 +1,14 @@
 "use client";
 
 import type { LibraryId } from "../libraries";
+import type { UiState } from "../ui-states";
 import type { Problem } from "../validate/problems";
 
 export interface Analysis {
   problems: Problem[];
   used: { name: string; title: string; docsUrl: string }[];
+  /** The extra states the code can show. */
+  states: UiState[];
   /** The code with JSX line markers, for the preview. */
   annotated: string;
 }
@@ -23,7 +26,7 @@ export function analyze(code: string, library: LibraryId = "shadcn", opts: { ux?
       pending.delete(e.data.id);
       if (!p) return;
       if (e.data.error) p.reject(new Error(e.data.error));
-      else p.resolve({ problems: e.data.problems ?? [], used: e.data.used ?? [], annotated: e.data.annotated ?? code });
+      else p.resolve({ problems: e.data.problems ?? [], used: e.data.used ?? [], states: e.data.states ?? [], annotated: e.data.annotated ?? code });
     };
   }
   const id = ++nextId;

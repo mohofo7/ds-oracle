@@ -3,6 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { FrameBrand } from "@/lib/brand/frame";
 import { LIBRARIES, type LibraryId } from "@/lib/libraries";
+import type { UiState } from "@/lib/ui-states";
 import type { RenderOutcome } from "@/lib/validate/problems";
 
 export type Viewport = "mobile" | "tablet" | "desktop";
@@ -17,8 +18,8 @@ export interface Selection {
 }
 
 export interface PreviewHandle {
-  /** Render code in the frame; resolves with the result (and axe violations) or the error. */
-  render(code: string): Promise<RenderOutcome>;
+  /** Render code in the frame, in one of its extra states if given; resolves with the result (and axe violations) or the error. */
+  render(code: string, state?: UiState | null): Promise<RenderOutcome>;
 }
 
 /** Where the frame pages are served. Set NEXT_PUBLIC_PREVIEW_URL (ending in /) to host them on another domain. */
@@ -36,6 +37,9 @@ export function Preview({
   selecting = false,
   onSelect,
   brand = null,
+  states = [],
+  state = null,
+  onState,
 }: {
   ref?: Ref<PreviewHandle>;
   /** Which library's frame to load. Changing it needs a remount (give Preview a key), since the frame reloads. */
@@ -44,6 +48,10 @@ export function Preview({
   onSelect?: (s: Selection) => void;
   /** The brand kit to apply in the frame, or null for the library's default look. */
   brand?: FrameBrand | null;
+  /** The extra states the code can show; a switch appears when there are any. The parent renders the chosen one. */
+  states?: UiState[];
+  state?: UiState | null;
+  onState?: (s: UiState | null) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [viewport, setViewport] = useState<Viewport>("desktop");
@@ -85,7 +93,7 @@ export function Preview({
   }, [ready]);
 
   useImperativeHandle(ref, () => ({
-    async render(code) {
+    async render(code, state) {
       await ready.promise;
       const id = ++renderId.current;
       // Only the latest render matters; resolve older waiters as superseded.
@@ -98,7 +106,7 @@ export function Preview({
         setTimeout(() => {
           if (waiting.current.delete(id)) resolve({ ok: false, phase: "timeout", message: `No result in ${RENDER_TIMEOUT_MS / 1000} s.` });
         }, RENDER_TIMEOUT_MS);
-        post({ type: "render", id, code });
+        post({ type: "render", id, code, state: state ?? undefined });
       });
       if (result.phase !== "superseded") setLast(result);
       return result;
@@ -133,6 +141,15 @@ export function Preview({
         <button type="button" aria-pressed={dark} onClick={() => setDark(!dark)} className={`border-2 border-ink ${btn(dark)}`}>
           {dark ? "Dark" : "Light"}
         </button>
+        {states.length > 0 && (
+          <div role="group" aria-label="State" className="flex divide-x-2 divide-ink border-2 border-ink">
+            {[null, ...states].map((s) => (
+              <button key={s ?? "ready"} type="button" aria-pressed={state === s} disabled={!onState} onClick={() => onState?.(s)} className={btn(state === s)}>
+                {s ? s[0].toUpperCase() + s.slice(1) : "Ready"}
+              </button>
+            ))}
+          </div>
+        )}
         <span role="status" className={`ml-auto font-mono text-[0.75rem] ${last && !last.ok ? "font-bold text-danger" : "text-ink/70"}`}>
           {!last ? "" : last.ok ? `rendered${last.violations?.length ? ` · ${last.violations.length} a11y issue${last.violations.length > 1 ? "s" : ""}${serious ? ` (${serious} serious)` : ""}` : ""}` : `${last.phase} error`}
         </span>

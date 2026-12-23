@@ -1,5 +1,5 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
-//   in:  { type: "render", id, code }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
+//   in:  { type: "render", id, code, state? }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
 //        | { type: "brand", brand }   (a FrameBrand from lib/brand/frame.ts, or null: theme overrides and the @/brand assets)
 //   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
 //        | { type: "select", line, name, props, text }   (an element the user clicked in select mode, to mention in the chat)
@@ -97,7 +97,7 @@
     document.head.appendChild(style); // Last in <head>, after the theme, so its :root tokens win.
     mount();
   }
-  var last = null; // { id, Component }: re-rendered when the theme changes (Mantine reads it from a prop).
+  var last = null; // { id, Component, props }: re-rendered when the theme changes (Mantine reads it from a prop).
 
   // Rules about whole pages, not components rendered into a frame.
   var AXE_OFF = { region: { enabled: false }, "page-has-heading-one": { enabled: false }, "landmark-one-main": { enabled: false } };
@@ -126,7 +126,7 @@
     }, 150);
   }
 
-  async function render(id, code) {
+  async function render(id, code, state) {
     current = id;
     var js;
     try {
@@ -144,7 +144,7 @@
     }
     var Component = mod.exports.default;
     if (typeof Component !== "function") return fail(id, "runtime", new Error("The code has no default-exported component."));
-    last = { id: id, Component: Component };
+    last = { id: id, Component: Component, props: state ? { state: state } : {} };
     mount();
   }
 
@@ -152,7 +152,7 @@
     if (!last) return;
     if (!reactRoot) reactRoot = ReactDOMClient.createRoot(document.getElementById("root"));
     // A new key remounts the boundary so a previous error doesn't stick.
-    var app = React.createElement(Boundary, { id: last.id, key: last.id + ":" + brandVersion }, React.createElement(last.Component));
+    var app = React.createElement(Boundary, { id: last.id, key: last.id + ":" + brandVersion }, React.createElement(last.Component, last.props));
     // The app-level providers each library expects (its docs app mounts these once).
     var Mantine = modules["@mantine/core"];
     if (Mantine) {
@@ -219,7 +219,7 @@
 
   window.addEventListener("message", function (e) {
     if (e.source !== parent || !e.data || typeof e.data !== "object") return;
-    if (e.data.type === "render" && typeof e.data.code === "string") render(e.data.id, e.data.code);
+    if (e.data.type === "render" && typeof e.data.code === "string") render(e.data.id, e.data.code, typeof e.data.state === "string" ? e.data.state : undefined);
     // The parent may attach its listener after our first "ready" (hydration race), so it can ask again.
     if (e.data.type === "hello") post({ type: "ready" });
     if (e.data.type === "select-mode") {

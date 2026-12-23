@@ -15,7 +15,7 @@ real model output. `pnpm demo:record` without `DEMO_URL` records against the fak
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [States](#loading-empty-and-error-states) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -175,7 +175,7 @@ them; the studio and `/search` have a library switcher.
    and the library's style rules, and writes one TSX file that default-exports a component, imports only
    those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider?, library?, guidelines?, image?, source? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`POST /api/generate { prompt, provider?, library?, guidelines?, image?, source?, states? }` streams NDJSON: `plan`, `context`, `code` deltas, then
 `done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
 asks the generator to update its previous code: the feedback is either a validation report (repair) or the
 user's follow-up instruction. With `review: { plan, code }` it makes one guideline-review call instead (see
@@ -217,6 +217,19 @@ new request. You can add an instruction ("and split it into tabs") or leave it e
 - **Limits**: 30,000 characters, because the rewritten file has to fit in the model's output limit. The code goes to the model
   provider with the first request; the server does not store or log it.
 - API: `source: "<tsx>"` next to `prompt`, which may then be empty.
+
+## Loading, empty and error states
+
+With "Include loading, empty and error states" on, the generated component takes an optional `state` prop
+(`"ready" | "loading" | "empty" | "error"`, default `ready`) and the preview gets a switch for it. In your app, pass the
+real status: `<Orders state={query.isLoading ? "loading" : query.isError ? "error" : "ready"} />`.
+
+- It works for a new request, for a pasted screen, and for a design you already have: turn it on and press Send.
+- Every state is rendered and checked with axe, not only the normal one, and problems go into the same repair loop
+  ("In the error state: ..."). After a manual edit only the state in view is checked again.
+- The model may leave out a state that makes no sense, such as empty on a sign-in form.
+- Off by default: the file gets longer, so a request takes more time and tokens.
+- API: `states: true` on the first request and on revisions.
 
 ## Guidelines
 
@@ -504,6 +517,7 @@ guidelines; files in `eval/results/`):
   `pnpm ingest`.
 - Fixing an existing screen has only been tested with a fake model, so how faithfully a real model keeps behavior is
   unmeasured. Compare the result with v1 before you use it.
+- Loading, empty and error states have only been tested with a fake model; the evals and the gallery don't use them.
 - Image input was checked with one real call, not an eval set, so how well screenshots map to components in
   general is unverified.
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error

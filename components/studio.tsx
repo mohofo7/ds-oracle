@@ -17,7 +17,8 @@ import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
-import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
+import type { UiState } from "@/lib/ui-states";
+import { formatProblems, isMechanical, renderProblems, repairFeedback, stateProblems, type Problem } from "@/lib/validate/problems";
 import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
 import { DesignsPanel } from "./designs-panel";
@@ -55,6 +56,8 @@ interface Turn extends Omit<SavedTurn, "image"> {
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
 const SAVE_DEBOUNCE_MS = 300;
+/** Sent when "Include states" is on and the design has none yet. */
+const ADD_STATES = "Add loading, empty and error states.";
 const EXAMPLE_REQUEST = "Settings page with a profile form and a danger zone";
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
@@ -127,6 +130,12 @@ export function Studio() {
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [brandOpen, setBrandOpen] = useState(false);
   const frameBrand = useMemo(() => (kit ? toFrameBrand(kit) : null), [kit]);
+  const [wantStates, setWantStates] = useState(false);
+  /** The extra states the current code can show, and the one in the preview (null: the normal screen). */
+  const [codeStates, setCodeStates] = useState<UiState[]>([]);
+  const [shownState, setShownState] = useState<UiState | null>(null);
+  /** What the preview last rendered, so switching states renders it again without a new check. */
+  const rendered = useRef<{ code: string; state: UiState | null }>({ code: "", state: null });
   const [versions, setVersions] = useState<Version[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [mentions, setMentions] = useState<Selection[]>([]);
@@ -191,20 +200,45 @@ export function Studio() {
 
   const guidelineBody = () => ({ builtin: settings.builtin, sources: settings.sources, custom: settings.custom.trim() || undefined });
 
-  /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
-  async function check(c: string): Promise<Problem[] | null> {
+  function showState(s: UiState | null) {
+    setShownState(s);
+    rendered.current.state = s;
+    void preview.current?.render(rendered.current.code, s);
+  }
+
+  /**
+   * Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one.
+   * With `everyState`, the loading, empty and error states are rendered and checked too.
+   */
+  async function check(c: string, everyState = false): Promise<Problem[] | null> {
     const id = ++checkId.current;
     clearTimeout(editTimer.current);
     let a: Analysis;
     try {
       a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [] });
     } catch {
-      a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
+      a = { problems: [], used: [], states: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
     if (id !== checkId.current) return null;
-    const r = await preview.current!.render(a.annotated);
-    if (r.phase === "superseded" || id !== checkId.current) return null;
-    const all = [...a.problems, ...renderProblems(r, { skipContrast: !!kit })];
+    setCodeStates(a.states);
+    const shown = rendered.current.state && a.states.includes(rendered.current.state) ? rendered.current.state : null;
+    setShownState(shown);
+    rendered.current = { code: a.annotated, state: shown };
+    const render = async (s: UiState | null) => {
+      const r = await preview.current!.render(a.annotated, s);
+      return r.phase === "superseded" || id !== checkId.current ? null : renderProblems(r, { skipContrast: !!kit });
+    };
+    const base = await render(everyState ? null : shown);
+    if (!base) return null;
+    const all = [...a.problems, ...base];
+    if (everyState && a.states.length) {
+      for (const s of a.states) {
+        const found = await render(s);
+        if (!found) return null;
+        all.push(...stateProblems(s, found, base));
+      }
+      if (!(await render(shown))) return null; // back to what the preview showed
+    }
     setUsed(a.used);
     setProblems(all);
     return all;
@@ -348,18 +382,20 @@ export function Studio() {
   /** Code without a plan is a screen the user pasted: the first turn rebuilds it instead of starting from nothing. */
   const fixing = !plan && !!code.trim() && !busy;
 
-  const canSend = (text: string) => text.trim().length >= 3 || (!plan && (!!image || fixing));
+  const addingStates = !!plan && wantStates && !codeStates.length;
+
+  const canSend = (text: string) => text.trim().length >= 3 || (!text.trim() && addingStates) || (!plan && (!!image || fixing));
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    const instruction = input.trim();
-    if (!canSend(instruction) || busy) return;
+    if (!canSend(input) || busy) return;
+    const instruction = input.trim() || (addingStates ? ADD_STATES : "");
     const first = !plan;
     const source = fixing ? code : undefined;
     if (source && source.trim().length > MAX_SOURCE_CHARS) {
       return setError(`This file is too long to fix in one go (${source.trim().length.toLocaleString("en")} characters, the limit is ${MAX_SOURCE_CHARS.toLocaleString("en")}). Paste a smaller part of the screen.`);
     }
-    const scoped = first ? instruction : followUp(instruction, mentions);
+    const scoped = first ? instruction : followUp(instruction, mentions) + (addingStates && instruction !== ADD_STATES ? `\nAlso: ${ADD_STATES}` : "");
     setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : source ? `Fix this screen${instruction && `: ${instruction}`}` : instruction, image: first ? image?.url : undefined }]);
     setInput("");
     setError(null);
@@ -380,7 +416,7 @@ export function Studio() {
       setInstructions(asked);
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
-      const body = { provider: providers.includes(provider) ? provider : undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
+      const body = { provider: providers.includes(provider) ? provider : undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined, states: wantStates || codeStates.length > 0 || undefined };
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -404,7 +440,7 @@ export function Studio() {
       const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
       for (let i = 0; ; i++) {
         setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
-        let found = (await check(c)) ?? [];
+        let found = (await check(c, true)) ?? [];
         // Review only clean code, and never on the last attempt: its findings could not be repaired.
         if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
           setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
@@ -469,6 +505,9 @@ export function Studio() {
     setCode("");
     setProblems([]);
     setUsed([]);
+    setCodeStates([]);
+    setShownState(null);
+    rendered.current = { code: "", state: null };
     setUsedGuidelines([]);
     setVersions([]);
     setMentions([]);
@@ -646,6 +685,12 @@ export function Studio() {
                   ))}
                 </select>
               </label>
+              {!codeStates.length && (
+                <label className="flex items-center gap-1.5 font-bold" title="Also write loading, empty and error versions of the screen. Takes longer and uses more tokens.">
+                  <input type="checkbox" className={checkbox} checked={wantStates} disabled={!!busy} onChange={(e) => setWantStates(e.target.checked)} />
+                  Include loading, empty and error states
+                </label>
+              )}
               {providers.length > 1 && (
                 <label className="flex items-center gap-1.5 font-bold">
                   Model
@@ -811,6 +856,9 @@ export function Studio() {
         ref={preview}
         library={library}
         brand={frameBrand}
+        states={codeStates}
+        state={shownState}
+        onState={busy ? undefined : showState}
         selecting={selecting}
         onSelect={(s) => setMentions((all) => (all.some((x) => x.line === s.line && x.name === s.name) ? all : [...all, s]))}
       />
