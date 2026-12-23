@@ -211,3 +211,120 @@ export default function Landing() {
   await expect(preview.getByRole("status")).toHaveText(/^rendered/);
   await expect(preview.getByRole("alert")).toHaveCount(0);
 });
+
+const HAND_WRITTEN = `import { Button } from "@/components/ui/button"
+
+export default function Page() {
+  return <Button>Shared hello</Button>
+}
+`;
+
+test("designs: a reload continues, New keeps the old design, and My designs reopens and deletes it", async ({ page }) => {
+  await page.goto("/studio");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Library").selectOption({ label: "Mantine" });
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("No problems found.", { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "My designs (1)" })).toBeVisible();
+
+  await page.reload();
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(chat).toContainText("No problems found.");
+  await expect(page.getByLabel("Library")).toHaveValue("mantine");
+  await expect(page.getByRole("region", { name: "History" })).toContainText("v1");
+  await expect(page.locator("iframe")).toHaveAttribute("src", /frame-mantine\.html$/);
+  await expect(frame.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
+  await expect(page.getByLabel("Ask for a change")).toBeVisible();
+
+  // Edit and press New at once: the edit is saved before the design is replaced.
+  const editor = page.getByLabel("Generated code");
+  await editor.fill((await editor.inputValue()).replace(">Profile<", ">Edited<"));
+  await page.getByRole("button", { name: "New" }).click();
+  await expect(editor).toHaveValue("");
+  await page.getByLabel("Library").selectOption({ label: "shadcn/ui" });
+  await editor.fill(HAND_WRITTEN);
+  await page.getByRole("button", { name: "My designs (2)" }).click();
+  await page.getByRole("button", { name: "Open A profile card with a name field" }).click();
+  await expect(frame.getByRole("heading", { name: "Edited" })).toBeVisible();
+
+  // Deleting the open design clears the studio and leaves the other one.
+  await page.getByRole("button", { name: "My designs (2)" }).click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Delete A profile card with a name field" }).click();
+  await expect(editor).toHaveValue("");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "My designs (1)" })).toBeVisible();
+  await expect(editor).toHaveValue("");
+});
+
+test("design file: an export continues in another browser with its chat, screenshot and versions", async ({ page, browser }) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.goto("/studio");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByLabel("Image file").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
+  await page.getByRole("button", { name: "Generate" }).click();
+  await expect(page.getByRole("region", { name: "Chat" })).toContainText("No problems found.", { timeout: 60_000 });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "My designs (1)" }).click();
+  await page.getByRole("button", { name: "Export design" }).click();
+  expect((await download).suggestedFilename()).toBe("a-profile-card-with-a-name-field.design.json");
+  const file = await (await download).path();
+
+  // Opening needs no access code and makes no model call.
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  const calls: { image?: unknown }[] = [];
+  other.on("request", (r) => r.url().endsWith("/api/generate") && calls.push(r.postDataJSON()));
+  await other.goto("/studio");
+  await other.getByRole("button", { name: "My designs" }).click();
+  await other.getByLabel("Design file").setInputFiles(file);
+  const chat = other.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText("No problems found.");
+  await expect(chat.getByAltText("Attached image")).toBeVisible();
+  await expect(other.getByRole("region", { name: "History" })).toContainText("v1");
+  const frame = other.frameLocator('iframe[title="Generated UI preview"]');
+  await expect(frame.getByRole("button", { name: "Save profile" })).toBeVisible();
+  await expect(other.getByRole("button", { name: "My designs (1)" })).toBeVisible();
+  expect(calls).toEqual([]);
+
+  // A file that isn't a design says so and leaves the open design alone.
+  await other.getByRole("button", { name: "My designs (1)" }).click();
+  await other.getByLabel("Design file").setInputFiles("tests/e2e/brand-kit.fixture.json");
+  await expect(chat.getByRole("alert")).toContainText("Design file:");
+  await expect(frame.getByRole("button", { name: "Save profile" })).toBeVisible();
+
+  // Continue: the follow-up still sends the screenshot.
+  await other.getByLabel("Access code").fill("e2e-code");
+  await other.getByLabel("Ask for a change").fill("Make the title bigger");
+  await other.getByRole("button", { name: "Send" }).click();
+  await expect(other.getByRole("region", { name: "History" })).toContainText("v2", { timeout: 60_000 });
+  expect(calls[0].image).toBeTruthy();
+  await context.close();
+});
+
+test("code from a design file can't leave the preview frame or call the generate API", async ({ page }) => {
+  const hits: string[] = [];
+  await page.context().route("http://127.0.0.1:4011/leak**", (route) => {
+    hits.push(route.request().url());
+    return route.abort();
+  });
+  const posted = page.waitForResponse((r) => r.url().endsWith("/api/generate"));
+  const blocked = page.waitForEvent("console", (m) => /frame-src/.test(m.text()));
+  await page.goto("/studio");
+  await page.getByLabel("Generated code").fill(`import { useEffect } from "react"
+
+export default function Page() {
+  useEffect(() => {
+    void fetch("/api/generate", { method: "POST", mode: "no-cors", body: JSON.stringify({ prompt: "spend the key" }) })
+    setTimeout(() => { location.href = "http://127.0.0.1:4011/leak?logo=x" }, 200)
+  }, [])
+  return <p>Hi</p>
+}
+`);
+  expect((await posted).status()).toBe(415);
+  await blocked;
+  expect(hits).toEqual([]);
+});

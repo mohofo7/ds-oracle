@@ -47,6 +47,8 @@ const Body = z.object({
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
+  // JSON only: another content type would let code in the preview frame post here without a CORS preflight and spend the key.
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return Response.json({ error: "Send content-type: application/json." }, { status: 415 });
   const wait = generateLimiter().take(clientKey(request));
   if (wait) return Response.json({ error: `Rate limit reached. Try again in ${wait} s.` }, { status: 429, headers: { "retry-after": String(wait) } });
   // After the rate limit, so guessing codes is rate-limited too.

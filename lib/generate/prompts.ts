@@ -6,21 +6,9 @@ import type { ActiveGuidelines } from "../server/guidelines";
 import type { BrandSummary } from "../brand/kit";
 import { BRAND_MODULE } from "../brand/module";
 import { extraImports } from "./analyze";
+import { PlanSchema, type Plan } from "./plan";
 
-export const PlanSchema = z.object({
-  summary: z.string().describe("One sentence describing the UI."),
-  parts: z
-    .array(
-      z.object({
-        name: z.string().describe("Short name of the UI part, e.g. 'Profile form'."),
-        purpose: z.string().describe("What this part does for the user."),
-        components: z.array(z.string()).describe("Candidate component names from the catalog, best first."),
-        reason: z.string().describe("Why these components fit this part."),
-      }),
-    )
-    .min(1),
-});
-export type Plan = z.infer<typeof PlanSchema>;
+export { PlanSchema, type Plan };
 
 export function plannerSystem(catalog: Catalog): string {
   const list = catalog.components.map((c) => `- ${c.name}: ${c.description || c.title}${c.keywords?.length ? ` (${c.keywords.slice(0, 4).join(", ")})` : ""}`).join("\n");

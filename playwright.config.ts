@@ -19,6 +19,7 @@ export default defineConfig({
         EMBED_PROVIDER: "openai-compat", EMBED_MODEL: "mock", EMBED_BASE_URL: mock,
         CHAT_2_PROVIDER: "openai-compat", CHAT_2_MODEL: "mock2", CHAT_2_BASE_URL: mock,
         ACCESS_CODE: "e2e-code",
+        RATE_LIMIT_PER_10_MIN: "1000", // the whole suite runs as one client
         GALLERY_PATH: "tests/e2e/gallery.fixture.json",
         NO_PROXY: "127.0.0.1,localhost",
       },

@@ -6,6 +6,9 @@ import { brandModuleSource } from "@/lib/brand/export";
 import { toFrameBrand } from "@/lib/brand/frame";
 import { parseKit, summarize, type BrandKit } from "@/lib/brand/kit";
 import { analyze, type Analysis } from "@/lib/client/analysis";
+import { slugify } from "@/lib/client/brand-assets";
+import { deleteDesign, getDesign, listDesigns, putDesign, summarizeDesign, type DesignSummary, type SavedDesign, type SavedTurn, type Version } from "@/lib/client/designs";
+import { designFile, parseDesignFile } from "@/lib/client/design-file";
 import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
 import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
@@ -16,6 +19,7 @@ import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuide
 import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
 import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
+import { DesignsPanel } from "./designs-panel";
 import { button, field, off, select } from "./studio-ui";
 
 type Event =
@@ -38,25 +42,18 @@ const MAX_CUSTOM = 4000;
 /** The brand kit, kept in this tab only. */
 const BRAND_KEY = "dso-brand";
 
-interface Turn {
-  role: "user" | "assistant";
-  text: string;
-  /** Object URL of the attached image (first user turn). */
+/** The design this tab shows, so a reload reopens it. The designs themselves are in IndexedDB. */
+const DESIGN_KEY = "dso-design";
+
+interface Turn extends Omit<SavedTurn, "image"> {
+  /** URL of the attached image (first user turn). */
   image?: string;
-  /** Problems found per attempt (assistant turns): [2, 0] means one repair fixed two problems. */
-  attempts?: number[];
-  /** Guideline findings per attempt, counted apart from `attempts`. */
-  guidelineAttempts?: number[];
-}
-interface Version {
-  id: number;
-  label: string;
-  code: string;
 }
 
 /** Repair rounds after the first draft, as in the generation eval. */
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
+const SAVE_DEBOUNCE_MS = 300;
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
 const checkbox = "size-4 accent-accent";
@@ -141,6 +138,14 @@ export function Studio() {
   useEffect(() => revokeImages, []);
   const editTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const checkId = useRef(0);
+  const [designs, setDesigns] = useState<DesignSummary[]>([]);
+  const [designsOpen, setDesignsOpen] = useState(false);
+  const [designId, setDesignId] = useState<string | null>(null);
+  /** The content as last saved or opened, so opening a design doesn't count as a change. */
+  const lastSaved = useRef("");
+  /** Bumped when a design is opened: its code is checked once its library's preview is mounted. */
+  const [opened, setOpened] = useState(0);
+  const started = useRef(false);
 
   useEffect(() => {
     try {
@@ -187,12 +192,14 @@ export function Studio() {
   /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
   async function check(c: string): Promise<Problem[] | null> {
     const id = ++checkId.current;
+    clearTimeout(editTimer.current);
     let a: Analysis;
     try {
       a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [] });
     } catch {
       a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
+    if (id !== checkId.current) return null;
     const r = await preview.current!.render(a.annotated);
     if (r.phase === "superseded" || id !== checkId.current) return null;
     const all = [...a.problems, ...renderProblems(r, { skipContrast: !!kit })];
@@ -203,6 +210,122 @@ export function Studio() {
 
   function saveVersion(c: string, label: string) {
     setVersions((v) => [...v, { id: v.length + 1, label, code: c }]);
+  }
+
+  /** The current design as it is saved and exported, without its screenshot. */
+  const designContent = () => ({
+    title: (request || turns.find((t) => t.role === "user")?.text || "Untitled design").slice(0, 80),
+    library,
+    provider,
+    request,
+    instructions,
+    plan,
+    code,
+    turns: turns.map((t) => ({ ...t, image: !!t.image })),
+    versions,
+    usedGuidelines,
+    guidelines: { builtin: settings.builtin, sources: settings.sources },
+  });
+
+  /** Save the current design in this browser if it changed. Runs after each change, and before another design replaces it. */
+  function saveDesign() {
+    if (!code) return;
+    const content = designContent();
+    const key = JSON.stringify(content);
+    if (key === lastSaved.current) return;
+    lastSaved.current = key;
+    const design: SavedDesign = { ...content, id: designId ?? crypto.randomUUID(), updated: Date.now(), image: image?.img };
+    setDesignId(design.id);
+    sessionStorage.setItem(DESIGN_KEY, design.id);
+    putDesign(design).then(
+      () => setDesigns((all) => [summarizeDesign(design), ...all.filter((d) => d.id !== design.id)]),
+      () => {
+        lastSaved.current = "";
+        setError("Couldn't save this design in the browser (storage is full or blocked). It is lost when you close or reload the page.");
+      },
+    );
+  }
+
+  useEffect(() => {
+    if (busy) return; // a running turn is saved when it ends; until then the last saved state stands
+    const t = setTimeout(saveDesign, SAVE_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveDesign reads exactly this state
+  }, [busy, turns, versions, code, plan, request, instructions, library, provider, usedGuidelines, settings, image]);
+
+  /** Replace what the studio shows with a saved or imported design. */
+  function openDesign(d: Omit<SavedDesign, "title" | "updated" | "id"> & { id: string | null }) {
+    reset();
+    const url = d.image && `data:${d.image.mediaType};base64,${d.image.data}`;
+    setLibrary(d.library);
+    setProvider(d.provider);
+    setRequest(d.request);
+    setInstructions(d.instructions);
+    setPlan(d.plan);
+    setCode(d.code);
+    setTurns(d.turns.map((t) => ({ ...t, image: t.image ? url : undefined })));
+    setVersions(d.versions);
+    setUsedGuidelines(d.usedGuidelines);
+    // Pasted guidelines are never saved with a design, so the ones in this tab stay.
+    setSettings((s) => ({ ...s, ...d.guidelines }));
+    setImage(d.image && url ? { img: d.image, url } : null);
+    setInput("");
+    setDesignId(d.id);
+    if (d.id) sessionStorage.setItem(DESIGN_KEY, d.id);
+    setDesignsOpen(false);
+    setOpened((n) => n + 1);
+  }
+
+  async function openSaved(id: string) {
+    try {
+      const d = await getDesign(id);
+      if (d) openDesign(d);
+    } catch {
+      setError("Couldn't open the saved design.");
+    }
+  }
+
+  /** Open an exported design as a new copy, so importing never overwrites a saved one. */
+  async function importDesign(file: File) {
+    try {
+      openDesign({ ...(await parseDesignFile(file)), id: null });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const id = sessionStorage.getItem(DESIGN_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets state only after reading IndexedDB
+    if (id) void openSaved(id);
+    listDesigns().then(setDesigns, () => {}); // storage blocked: saving reports it
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
+  }, []);
+
+  useEffect(() => {
+    if (!opened) return;
+    // A saved design is unchanged so far; an imported one has no id yet and still needs saving.
+    if (designId) lastSaved.current = JSON.stringify(designContent());
+    void check(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a design was opened
+  }, [opened]);
+
+  async function removeDesign(d: DesignSummary) {
+    if (!confirm(`Delete "${d.title}"? This can't be undone.`)) return;
+    try {
+      await deleteDesign(d.id);
+    } catch {
+      return setError("Couldn't delete the design.");
+    }
+    setDesigns((all) => all.filter((x) => x.id !== d.id));
+    if (d.id === designId) reset(false);
+  }
+
+  function exportDesign() {
+    const d = designContent();
+    downloadFile(`${slugify(d.title) || "design"}.design.json`, designFile({ ...d, image: image?.img }), "application/json");
   }
 
   async function attach(file: File | undefined) {
@@ -240,7 +363,7 @@ export function Studio() {
       setInstructions(asked);
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
-      const body = { provider: provider || undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
+      const body = { provider: providers.includes(provider) ? provider : undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -309,7 +432,14 @@ export function Studio() {
     void check(v.code);
   }
 
-  function reset() {
+  /** Start fresh. The current design stays in My designs unless `keep` is false. */
+  function reset(keep = true) {
+    if (keep) saveDesign();
+    clearTimeout(editTimer.current);
+    checkId.current++; // drop a check that is still running
+    lastSaved.current = "";
+    setDesignId(null);
+    sessionStorage.removeItem(DESIGN_KEY);
     setTurns([]);
     setPlan(null);
     setRequest("");
@@ -339,8 +469,12 @@ export function Studio() {
     <div className="grid min-h-0 flex-1 gap-[2px] overflow-auto bg-ink xl:grid-cols-[minmax(300px,1fr)_minmax(320px,1.3fr)_minmax(360px,1.7fr)]">
       <section aria-label="Chat" className="flex flex-col bg-paper xl:min-h-0 xl:overflow-y-auto">
         <div className={bar}>
-          <h2 className="label m-0">Chat</h2>
+          <h2 className="label m-0 mr-auto">Chat</h2>
+          <button type="button" aria-expanded={designsOpen} aria-controls="designs-panel" onClick={() => setDesignsOpen(!designsOpen)} className={button}>
+            My designs{designs.length > 0 && ` (${designs.length})`}
+          </button>
         </div>
+        {designsOpen && <DesignsPanel designs={designs} currentId={designId} disabled={!!busy} onOpen={(id) => void openSaved(id)} onDelete={(d) => void removeDesign(d)} onExport={code ? exportDesign : undefined} onImport={(f) => void importDesign(f)} />}
         <ol className="m-0 flex min-h-48 flex-1 list-none flex-col gap-3 p-4 xl:overflow-auto" aria-live="polite">
           {turns.length === 0 && !busy && (
             <li className="flex flex-col gap-2 text-ink/70">
@@ -472,8 +606,8 @@ export function Studio() {
                   {selecting ? "Done picking" : "Pick elements"}
                 </button>
               )}
-              {plan && (
-                <button type="button" disabled={!!busy} onClick={reset} className={button}>
+              {(plan || code) && (
+                <button type="button" disabled={!!busy} onClick={() => reset()} className={button}>
                   New
                 </button>
               )}

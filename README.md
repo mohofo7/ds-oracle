@@ -198,8 +198,8 @@ and the selected library rebuilds that screen. Text is optional with an image; w
   fails with "The model `<id>` couldn't read the image. Pick a provider with a vision model." and the server's
   own message.
 - **Limits and privacy**: PNG, JPEG, WebP or GIF, up to 20 MB. The browser scales the long edge to 1568 px and
-  re-encodes larger files as JPEG before upload; the API accepts up to 4 M base64 characters (about 3 MB). Images are not
-  stored or logged.
+  re-encodes larger files as JPEG before upload; the API accepts up to 4 M base64 characters (about 3 MB). The server
+  does not store or log images; the browser keeps the screenshot with the saved design.
 - API: `image: { mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif", data: "<base64>" }`.
 
 ## Guidelines
@@ -313,7 +313,9 @@ Every result is checked in the browser before the user sees it as done:
 - **Render and accessibility**: the preview frame reports compile and runtime errors and runs axe-core on the
   rendered result. Serious and critical violations count as problems.
 - **Network lockdown**: the frames are served with a CSP (`lib/preview-csp.ts`) that allows only their own
-  scripts and styles, so generated code can't make requests.
+  scripts and styles, so generated code can't make requests. The app's own pages allow frames from this site only
+  (`frame-src`), so code can't leave by navigating the frame, and `/api/generate` accepts only `application/json`, so code
+  in the frame can't post to it. This matters most for imported designs, whose code can come from anyone.
 
 If anything fails, the problems go back to the generator ("Validation found these problems…") and the
 result is checked again, up to 3 repairs. The chat shows the problem count per attempt, for example `3 → 1 → 0`.
@@ -331,6 +333,13 @@ When no mechanical problem is left, UX lint and the guideline review also feed t
   each JSX element; the code you see is unchanged.
 - **Components used**, with links to their docs and the planner's reason for each.
 - **History**: a version per turn, "Save version" for manual edits, and restore.
+- **My designs**: every design is saved in this browser (IndexedDB) with its chat, versions, screenshot, model and
+  guideline switches. A reload continues where you were, "New" keeps the old design in the list, and the list reopens or
+  deletes designs. A turn that is still running is saved when it ends.
+- **Continue elsewhere**: "Export design" (under My designs) downloads `<title>.design.json`; "Import design" opens it in
+  another browser as a new copy, ready for follow-ups. Viewing and editing need no access code. The file holds
+  everything saved with the design, so anyone who gets it can read your requests and see the screenshot. Pasted
+  guidelines and the brand kit are not in it (they are kept per tab; export the [brand kit](#brand-kit) separately).
 - **Export**: copy the code or download `Generated.tsx` (plus `brand.tsx` with a [brand kit](#brand-kit)).
 - **Library and model switchers.**
 - **Access code** field when the server requires one (see below).
@@ -482,7 +491,8 @@ guidelines; files in `eval/results/`):
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error
   can't be told apart from other errors reliably.
 - The rate limit is in memory per server instance (see [Deploy](#deploy)).
-- History lives in the page only; a reload starts fresh (no database, by design).
+- Designs are saved in one browser only; clearing its site data deletes them. Export the ones you want to keep (no
+  server database, by design).
 - The `form` component has no Radix docs page upstream, so its record has no description.
 - `openai-compat` embeddings ignore document/query `kind`; models that want prefixes (nomic, bge) lose a little
   recall.
