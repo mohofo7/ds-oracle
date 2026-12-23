@@ -4,6 +4,7 @@ import type { Plan } from "@/lib/generate/plan";
 import { VARIATIONS } from "@/lib/generate/variations";
 import type { UsedGuideline } from "@/lib/guidelines/types";
 import type { LibraryId } from "@/lib/libraries";
+import type { FrameSystem } from "@/lib/system/system";
 import { Preview, type PreviewHandle } from "./preview";
 import { button } from "./studio-ui";
 
@@ -15,7 +16,7 @@ export interface Draft {
   guidelines: UsedGuideline[];
 }
 
-function DraftCard({ draft, library, brand, onPick }: { draft: Draft; library: LibraryId; brand: FrameBrand | null; onPick: () => void }) {
+function DraftCard({ draft, library, brand, system, onPick }: { draft: Draft; library: LibraryId; brand: FrameBrand | null; system: FrameSystem | null; onPick: () => void }) {
   const preview = useRef<PreviewHandle>(null);
   useEffect(() => void preview.current?.render(draft.code), [draft.code]);
   const { title } = VARIATIONS[draft.variation];
@@ -27,13 +28,13 @@ function DraftCard({ draft, library, brand, onPick }: { draft: Draft; library: L
           Use this layout
         </button>
       </div>
-      <Preview ref={preview} library={library} brand={brand} thumbnail={`Draft: ${title}`} />
+      <Preview ref={preview} library={library} brand={brand} system={system} thumbnail={`Draft: ${title}`} />
     </li>
   );
 }
 
 /** The drafts side by side. Picking one continues with it; the others stay in the history. */
-export function Variations({ drafts, library, brand, onPick }: { drafts: Draft[]; library: LibraryId; brand: FrameBrand | null; onPick: (d: Draft) => void }) {
+export function Variations({ drafts, library, brand, system, onPick }: { drafts: Draft[]; library: LibraryId; brand: FrameBrand | null; system: FrameSystem | null; onPick: (d: Draft) => void }) {
   return (
     <section aria-label="Compare layouts" className="flex flex-col bg-paper xl:col-span-2 xl:min-h-0 xl:overflow-auto">
       <div className="flex min-h-12 flex-wrap items-center gap-x-4 border-b-2 border-ink px-4 py-2">
@@ -42,7 +43,7 @@ export function Variations({ drafts, library, brand, onPick }: { drafts: Draft[]
       </div>
       <ul className="m-0 grid list-none gap-4 p-4 md:grid-cols-3">
         {drafts.map((d) => (
-          <DraftCard key={d.variation} draft={d} library={library} brand={brand} onPick={() => onPick(d)} />
+          <DraftCard key={d.variation} draft={d} library={library} brand={brand} system={system} onPick={() => onPick(d)} />
         ))}
       </ul>
     </section>

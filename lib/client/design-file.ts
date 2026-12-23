@@ -3,6 +3,7 @@ import { ImageSchema } from "../generate/image";
 import { PlanSchema } from "../generate/plan";
 import { CORPUS_IDS, SOURCE_LABELS, type GuidelineSource } from "../guidelines/types";
 import { LIBRARY_IDS } from "../libraries";
+import { SystemSchema } from "../system/system";
 import type { SavedDesign } from "./designs";
 
 /** Room for a 3 MB screenshot and a long version history. */
@@ -38,6 +39,7 @@ const DesignFileSchema: z.ZodType<DesignContent & { version: 1 }> = z.object({
   })),
   guidelines: z.object({ builtin: z.boolean(), sources: z.array(z.enum(CORPUS_IDS)) }).optional(),
   image: ImageSchema.optional(),
+  system: SystemSchema.optional(),
 });
 
 export const designFile = (design: DesignContent): string => JSON.stringify({ version: 1, ...design });

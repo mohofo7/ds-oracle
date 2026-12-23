@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 test("prompt streams code, the repair loop fixes it, and the sandboxed preview renders it", async ({ page }) => {
   await page.goto("/studio");
@@ -442,4 +445,75 @@ test("compare: three drafts side by side, the picked one is repaired, the others
   await expect(history).toContainText("v3");
   await page.getByRole("button", { name: "Restore version 1" }).click();
   await expect(page.frameLocator('iframe[title="Generated UI preview"]').getByText("Profile One")).toBeVisible();
+});
+
+test("your own components: upload a folder, generate with it, and keep it with the design", async ({ page }, info) => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dso-")), "acme"); // not in the repo, where tsc would check it
+  const files: Record<string, string> = {
+    "tag.tsx": `import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "@acme/ui/lib/utils"
+const tag = cva("inline-block rounded px-2", { variants: { tone: { calm: "bg-muted", late: "bg-brand-500 text-white" } }, defaultVariants: { tone: "calm" } })
+/** Short status text. */
+export function Tag({ className, tone, ...props }: React.ComponentProps<"span"> & VariantProps<typeof tag>) { return <span data-acme="tag" className={cn(tag({ tone }), className)} {...props} /> }`,
+    "panel.tsx": `import * as Collapsible from "@radix-ui/react-collapsible"
+import { Tag } from "@acme/ui/tag"
+export default function Panel({ heading, children }: { heading: string; children: React.ReactNode }) {
+  return <Collapsible.Root defaultOpen><h1>{heading}</h1><Tag>Panel</Tag><Collapsible.Content>{children}</Collapsible.Content></Collapsible.Root>
+}`,
+    "nav.tsx": `import Link from "next/link"\nexport const Nav = () => <Link href="/">Home</Link>`,
+    "theme.css": `@import "tailwindcss";\n@theme { --color-brand-500: #0b5d3b; }`,
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
+
+  await page.goto("/studio");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByRole("button", { name: "Your components" }).click();
+  await page.getByLabel("Components folder").setInputFiles(dir);
+  const panel = page.getByRole("group", { name: "Your components" });
+  await expect(panel.getByRole("status")).toHaveText("2 components ready, 1 color.", { timeout: 30_000 });
+  await expect(panel.getByLabel("Import path")).toHaveValue("@acme/ui");
+  await panel.getByText("1 component left out").click();
+  await expect(panel).toContainText('nav.tsx: needs "next/link"');
+  await expect(page.getByLabel("Library")).toHaveValue("own");
+
+  // Only the summary goes to the server, never the source.
+  const sent = page.waitForRequest("**/api/generate");
+  const repair = page.waitForRequest((r) => r.url().endsWith("/api/generate") && !!r.postData()?.includes("Validation found"));
+  await page.getByLabel("Describe the UI").fill("A list of orders");
+  await page.getByRole("button", { name: "Generate" }).click();
+  const body = (await sent).postData()!;
+  expect(body).toContain("Short status text.");
+  expect(body).not.toContain("inline-block");
+
+  // The draft has a wrong prop value and a color the library doesn't have; both are found and repaired.
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText(/Problems per attempt: \d+ → 0/, { timeout: 30_000 });
+  const feedback = (await repair).postData()!;
+  expect(feedback).toContain("TS2322");
+  expect(feedback).toContain("no-raw-color");
+  const frame = page.frameLocator('iframe[title="Generated UI preview"]');
+  const tag = frame.getByText("Overdue");
+  await expect(tag).toHaveAttribute("data-acme", "tag");
+  await expect(tag).toHaveCSS("background-color", "rgb(11, 93, 59)");
+  await expect(page.locator("iframe")).toHaveAttribute("src", /frame-system\.html$/);
+  expect((await page.request.get("/preview/frame-system.html")).headers()["content-security-policy"]).toContain("default-src 'none'");
+
+  // Exported with the design: another browser can open it without the folder.
+  await page.getByRole("button", { name: /^My designs/ }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export design" }).click();
+  const file = info.outputPath("orders.design.json");
+  await (await download).saveAs(file);
+  const other = await page.context().browser()!.newPage();
+  await other.goto("/studio");
+  await other.getByRole("button", { name: /^My designs/ }).click();
+  await other.getByLabel("Design file").setInputFiles(file);
+  await expect(other.frameLocator('iframe[title="Generated UI preview"]').getByText("Overdue")).toHaveAttribute("data-acme", "tag", { timeout: 30_000 });
+  await other.close();
+
+  // A reload keeps the design and the components.
+  await page.reload();
+  await expect(frame.getByText("Overdue")).toHaveAttribute("data-acme", "tag", { timeout: 30_000 });
+  await expect(page.getByLabel("Library")).toHaveValue("own");
 });

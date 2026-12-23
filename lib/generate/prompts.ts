@@ -91,7 +91,7 @@ export function componentDoc(c: ComponentRecord): string {
   return [
     `### ${c.title} (${c.name})`,
     c.description,
-    `import { ${names.join(", ")} } from "${c.importPath}"`,
+    `import ${[c.exports.includes("default") && c.title.replace(/ /g, ""), names.length && `{ ${names.join(", ")} }`].filter(Boolean).join(", ")} from "${c.importPath}"`,
     props && `Props (beyond normal HTML attributes and className):\n${props}`,
     examples,
   ]

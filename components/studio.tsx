@@ -5,9 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { brandModuleSource } from "@/lib/brand/export";
 import { toFrameBrand } from "@/lib/brand/frame";
 import { parseKit, summarize, type BrandKit } from "@/lib/brand/kit";
-import { analyze, type Analysis } from "@/lib/client/analysis";
+import { analyze, readComponents, type Analysis } from "@/lib/client/analysis";
 import { slugify } from "@/lib/client/brand-assets";
-import { deleteDesign, getDesign, listDesigns, putDesign, summarizeDesign, type DesignSummary, type SavedDesign, type SavedTurn, type Version } from "@/lib/client/designs";
+import { deleteDesign, getDesign, getSystem, listDesigns, putDesign, putSystem, summarizeDesign, type DesignSummary, type SavedDesign, type SavedTurn, type Version } from "@/lib/client/designs";
 import { designFile, parseDesignFile } from "@/lib/client/design-file";
 import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
@@ -18,10 +18,12 @@ import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
+import type { System, SystemInfo } from "@/lib/system/system";
 import type { UiState } from "@/lib/ui-states";
 import { formatProblems, isMechanical, renderProblems, repairFeedback, stateProblems, type Problem } from "@/lib/validate/problems";
 import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
+import { SystemPanel } from "./system-panel";
 import { DesignsPanel } from "./designs-panel";
 import { Variations, type Draft } from "./variations";
 import { button, field, off, select } from "./studio-ui";
@@ -54,6 +56,12 @@ interface Turn extends Omit<SavedTurn, "image"> {
   image?: string;
 }
 
+/** The user's own components, as uploaded and as read by the analysis worker. */
+interface OwnComponents {
+  source: System;
+  info: SystemInfo;
+}
+
 /** Repair rounds after the first draft, as in the generation eval. */
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
@@ -61,6 +69,10 @@ const SAVE_DEBOUNCE_MS = 300;
 /** Sent when "Include states" is on and the design has none yet. */
 const ADD_STATES = "Add loading, empty and error states.";
 const EXAMPLE_REQUEST = "Settings page with a profile form and a danger zone";
+
+const READING = "Reading your components…";
+/** Value of the user's own components in the library select. */
+const OWN = "own";
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
 const checkbox = "size-4 accent-accent";
@@ -115,6 +127,12 @@ export function Studio() {
   const [accessCode, setAccessCode] = useState("");
   const [provider, setProvider] = useState("");
   const [library, setLibrary] = useState<LibraryId>("shadcn");
+  /** The user's own components, and whether this design uses them (then `library` stays "shadcn" and isn't used). */
+  const [own, setOwn] = useState<OwnComponents | null>(null);
+  const [useOwn, setUseOwn] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
+  const system = useOwn ? own : null;
+  const libraryTitle = system?.source.name ?? LIBRARIES[library].title;
   const [input, setInput] = useState(EXAMPLE_REQUEST);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +221,18 @@ export function Studio() {
     }
   }
 
+  /** Read and use uploaded components, or remove them. Rejects when they can't be used; the current ones then stay. */
+  async function updateSystem(next: System | null) {
+    if (next) {
+      const info = await readComponents(next);
+      if (!info.summary.components.length) throw new Error(info.skipped.length ? `None of these components can run in the preview. ${info.skipped[0].file} ${info.skipped[0].reason}.` : "No React components found: nothing exports a component from a .tsx file.");
+      setOwn({ source: next, info });
+      setLibrary("shadcn");
+    } else setOwn(null);
+    setUseOwn(!!next);
+    await putSystem(next).catch(() => setError("Couldn't store your components in this browser (storage is full or blocked). They stay until you reload."));
+  }
+
   const guidelineBody = () => ({ builtin: settings.builtin, sources: settings.sources, custom: settings.custom.trim() || undefined });
 
   function showState(s: UiState | null) {
@@ -220,7 +250,7 @@ export function Studio() {
     clearTimeout(editTimer.current);
     let a: Analysis;
     try {
-      a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [] });
+      a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [], system: system?.source });
     } catch {
       a = { problems: [], used: [], states: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
@@ -268,14 +298,17 @@ export function Studio() {
     guidelines: { builtin: settings.builtin, sources: settings.sources },
   });
 
+  /** Tells whether a design changed. The components count by id: their source is large. */
+  const contentKey = (content: ReturnType<typeof designContent>) => JSON.stringify({ ...content, system: system?.source.id });
+
   /** Save the current design in this browser if it changed. Runs after each change, and before another design replaces it. */
   function saveDesign() {
     if (!code) return;
     const content = designContent();
-    const key = JSON.stringify(content);
+    const key = contentKey(content);
     if (key === lastSaved.current) return;
     lastSaved.current = key;
-    const design: SavedDesign = { ...content, id: designId ?? crypto.randomUUID(), updated: Date.now(), image: image?.img };
+    const design: SavedDesign = { ...content, id: designId ?? crypto.randomUUID(), updated: Date.now(), image: image?.img, system: system?.source };
     setDesignId(design.id);
     sessionStorage.setItem(DESIGN_KEY, design.id);
     putDesign(design).then(
@@ -292,11 +325,23 @@ export function Studio() {
     const t = setTimeout(saveDesign, SAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saveDesign reads exactly this state
-  }, [busy, turns, versions, code, plan, request, instructions, library, provider, usedGuidelines, settings, image]);
+  }, [busy, turns, versions, code, plan, request, instructions, library, provider, usedGuidelines, settings, image, system]);
 
   /** Replace what the studio shows with a saved or imported design. */
-  function openDesign(d: Omit<SavedDesign, "title" | "updated" | "id"> & { id: string | null }) {
+  async function openDesign(d: Omit<SavedDesign, "title" | "updated" | "id"> & { id: string | null }) {
+    let read = d.system?.id === own?.source.id ? own : null;
+    if (d.system && !read) {
+      setBusy(READING);
+      try {
+        read = { source: d.system, info: await readComponents(d.system) };
+      } finally {
+        setBusy(null);
+      }
+    }
     reset();
+    // Shown for this design; the components uploaded last stay the stored ones.
+    if (read) setOwn(read);
+    setUseOwn(!!d.system);
     const url = d.image && `data:${d.image.mediaType};base64,${d.image.data}`;
     setLibrary(d.library);
     setProvider(d.provider);
@@ -320,7 +365,7 @@ export function Studio() {
   async function openSaved(id: string) {
     try {
       const d = await getDesign(id);
-      if (d) openDesign(d);
+      if (d) await openDesign(d);
     } catch {
       setError("Couldn't open the saved design.");
     }
@@ -329,7 +374,7 @@ export function Studio() {
   /** Open an exported design as a new copy, so importing never overwrites a saved one. */
   async function importDesign(file: File) {
     try {
-      openDesign({ ...(await parseDesignFile(file)), id: null });
+      await openDesign({ ...(await parseDesignFile(file)), id: null });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -339,8 +384,19 @@ export function Studio() {
     if (started.current) return;
     started.current = true;
     const id = sessionStorage.getItem(DESIGN_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets state only after reading IndexedDB
-    if (id) void openSaved(id);
+    void (async () => {
+      try {
+        const source = await getSystem();
+        if (source) {
+          setBusy(READING); // nothing may start with the wrong library in the meantime
+          const info = await readComponents(source);
+          setOwn((current) => current ?? { source, info });
+          if (!id) setUseOwn(true);
+        }
+      } catch {} // blocked storage, or no type bundle: the user can upload them again
+      setBusy(null);
+      if (id) await openSaved(id);
+    })();
     listDesigns().then(setDesigns, () => {}); // storage blocked: saving reports it
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, []);
@@ -348,7 +404,7 @@ export function Studio() {
   useEffect(() => {
     if (!opened) return;
     // A saved design is unchanged so far; an imported one has no id yet and still needs saving.
-    if (designId) lastSaved.current = JSON.stringify(designContent());
+    if (designId) lastSaved.current = contentKey(designContent());
     void check(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a design was opened
   }, [opened]);
@@ -366,7 +422,7 @@ export function Studio() {
 
   function exportDesign() {
     const d = designContent();
-    downloadFile(`${slugify(d.title) || "design"}.design.json`, designFile({ ...d, image: image?.img }), "application/json");
+    downloadFile(`${slugify(d.title) || "design"}.design.json`, designFile({ ...d, image: image?.img, system: system?.source }), "application/json");
   }
 
   async function attach(file: File | undefined) {
@@ -399,6 +455,7 @@ export function Studio() {
   const requestBody = () => ({
     provider: providers.includes(provider) ? provider : undefined,
     library,
+    system: system?.info.summary,
     guidelines: guidelineBody(),
     brand: kit ? summarize(kit) : undefined,
     states: wantStates || codeStates.length > 0 || undefined,
@@ -625,7 +682,7 @@ export function Studio() {
             <li className="flex flex-col gap-2 text-ink/70">
               <p className="m-0 text-title text-ink">Describe a screen.</p>
               <p className="m-0 max-w-[44ch]">
-                It is planned, written with {LIBRARIES[library].title} components only, then checked and repaired until the problem count hits zero.
+                It is planned, written with {libraryTitle} components only, then checked and repaired until the problem count hits zero.
               </p>
               <p className="m-0 max-w-[44ch]">Already have a screen? Paste its code into the Code panel to see what breaks the design system, then fix it.</p>
             </li>
@@ -762,12 +819,19 @@ export function Studio() {
             <div className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
               <label className="flex items-center gap-1.5 font-bold" title={plan ? "Start a new UI (New) to switch library" : undefined}>
                 Library
-                <select value={library} onChange={(e) => setLibrary(e.target.value as LibraryId)} disabled={!!busy || !!plan} className={select}>
+                <select
+                  value={system ? OWN : library}
+                  onChange={(e) => {
+                    setUseOwn(e.target.value === OWN);
+                    setLibrary(e.target.value === OWN ? "shadcn" : (e.target.value as LibraryId));
+                  }}
+                  disabled={!!busy || !!plan} className={select}>
                   {LIBRARY_IDS.map((id) => (
                     <option key={id} value={id}>
                       {LIBRARIES[id].title}
                     </option>
                   ))}
+                  {own && <option value={OWN}>{own.source.name}</option>}
                 </select>
               </label>
               {canCompare && (
@@ -794,7 +858,13 @@ export function Studio() {
                   </select>
                 </label>
               )}
-              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={`${button} ml-auto`}>
+              <button type="button" aria-expanded={systemOpen} aria-controls="system-menu" onClick={() => setSystemOpen(!systemOpen)} className={`${button} ml-auto`}>
+                Your components
+                <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${systemOpen ? "rotate-180" : ""}`}>
+                  ▾
+                </span>
+              </button>
+              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={button}>
                 Guidelines
                 <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${menuOpen ? "rotate-180" : ""}`}>
                   ▾
@@ -807,6 +877,8 @@ export function Studio() {
                 </span>
               </button>
             </div>
+            {systemOpen && plan && <p className="m-0 text-[0.8125rem] text-ink/70">Start a new UI (New) to change your components.</p>}
+            {systemOpen && <SystemPanel system={own?.source ?? null} info={own?.info ?? null} onChange={updateSystem} disabled={!!busy || !!plan} />}
             {brandOpen && <BrandPanel kit={kit} onChange={updateKit} disabled={!!busy} />}
             {menuOpen && (
               <div id="guidelines-menu" className="flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.875rem]">
@@ -850,9 +922,13 @@ export function Studio() {
             <ul className="m-0 flex list-none flex-col p-0">
               {used.map((u) => (
                 <li key={u.name} className="border-b border-ink/15 py-1.5 last:border-b-0">
-                  <a href={u.docsUrl} target="_blank" rel="noreferrer" className="font-mono text-[0.875rem] font-bold">
-                    {u.title}
-                  </a>
+                  {u.docsUrl ? (
+                    <a href={u.docsUrl} target="_blank" rel="noreferrer" className="font-mono text-[0.875rem] font-bold">
+                      {u.title}
+                    </a>
+                  ) : (
+                    <span className="font-mono text-[0.875rem] font-bold">{u.title}</span>
+                  )}
                   {reasonFor(u.name).map((r) => (
                     <span key={r} className="block text-[0.8125rem] text-ink/70">
                       {r}
@@ -903,7 +979,7 @@ export function Studio() {
         )}
       </section>
 
-      {drafts.length > 0 && !busy && <Variations drafts={drafts} library={library} brand={frameBrand} onPick={(d) => void pick(d)} />}
+      {drafts.length > 0 && !busy && <Variations drafts={drafts} library={library} brand={frameBrand} system={system?.info.frame ?? null} onPick={(d) => void pick(d)} />}
 
       <section aria-label="Code" className={`min-h-[420px] flex-col bg-paper ${drafts.length ? "hidden" : "flex"}`}>
         <div className={bar}>
@@ -945,7 +1021,8 @@ export function Studio() {
       </section>
 
       <Preview
-        key={library}
+        key={system?.source.id ?? library}
+        system={system?.info.frame ?? null}
         ref={preview}
         library={library}
         brand={frameBrand}

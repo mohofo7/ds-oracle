@@ -3,6 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { FrameBrand } from "@/lib/brand/frame";
 import { LIBRARIES, type LibraryId } from "@/lib/libraries";
+import type { FrameSystem } from "@/lib/system/system";
 import type { UiState } from "@/lib/ui-states";
 import type { RenderOutcome } from "@/lib/validate/problems";
 
@@ -39,6 +40,7 @@ export function Preview({
   selecting = false,
   onSelect,
   brand = null,
+  system = null,
   states = [],
   state = null,
   onState,
@@ -52,6 +54,8 @@ export function Preview({
   onSelect?: (s: Selection) => void;
   /** The brand kit to apply in the frame, or null for the library's default look. */
   brand?: FrameBrand | null;
+  /** The user's own components, instead of the library's. Changing them needs a remount, like the library. */
+  system?: FrameSystem | null;
   /** The extra states the code can show; a switch appears when there are any. The parent renders the chosen one. */
   states?: UiState[];
   state?: UiState | null;
@@ -121,6 +125,9 @@ export function Preview({
   }));
 
   useEffect(() => {
+    if (system) void ready.promise.then(() => post({ type: "system", system }));
+  }, [system, ready]);
+  useEffect(() => {
     void ready.promise.then(() => post({ type: "theme", dark }));
   }, [dark, ready]);
   useEffect(() => {
@@ -140,7 +147,7 @@ export function Preview({
   }, []);
   const frameProps = {
     ref: frame,
-    src: FRAME_BASE + LIBRARIES[library].frame,
+    src: FRAME_BASE + (system ? "frame-system.html" : LIBRARIES[library].frame),
     sandbox: "allow-scripts",
     onLoad: () => post({ type: "hello" }),
   };

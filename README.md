@@ -15,7 +15,7 @@ real model output. `pnpm demo:record` without `DEMO_URL` records against the fak
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [States](#loading-empty-and-error-states) · [Compare layouts](#compare-layouts) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [States](#loading-empty-and-error-states) · [Compare layouts](#compare-layouts) · [Your own components](#your-own-components) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -239,6 +239,23 @@ other. Only the draft you pick is checked and repaired, so the extra cost is two
 All drafts go into the history, so you can go back to another one later. If one of the calls fails, the others are still
 offered. It is for new requests only: an attached image or a pasted screen already decides the layout.
 API: `variation: 0 | 1 | 2`.
+
+## Your own components
+
+"Your components" in the studio replaces the library with your own React, TypeScript and Tailwind components. Pick their folder,
+and add the global stylesheet if it is somewhere else. The studio shows how many components it can use, which ones it left out
+and why, and the import path it found (you can change it). After that everything works as with the built-in libraries: planning,
+generation, type checks, repairs, the preview, comparing layouts and fixing a pasted screen.
+
+- **Private:** the source code stays in your browser. The server and the model only get names, props, JSDoc descriptions,
+  `@example`s and color names (`system` in the API). Your components are saved with each design and are part of its export file,
+  since it can't render without them, so think of that before you share one.
+- **How it is read:** the analysis worker uses the TypeScript compiler (`lib/system/read.ts`) and never runs the code. The code
+  runs only in the sandboxed preview (`frame-system.html`), like generated code.
+- **What components may import:** each other, and the packages in `lib/system/packages.ts` (Radix, Base UI, cva, clsx,
+  tailwind-merge, lucide, cmdk, vaul, recharts and the others shadcn/ui uses). `lib/utils` (`cn`) and `hooks/use-mobile` are
+  filled in when they are missing. A component that needs anything else is left out.
+- **Colors:** `--color-*` in `@theme`, or shadcn's color names. Tailwind 3 style values (`--primary: 222 47% 11%`) are converted.
 
 ## Guidelines
 
@@ -528,6 +545,9 @@ guidelines; files in `eval/results/`):
   unmeasured. Compare the result with v1 before you use it.
 - Loading, empty and error states have only been tested with a fake model; the evals and the gallery don't use them.
 - Comparing layouts has only been tested with a fake model, so how much the three drafts really differ is unverified.
+- Your own components have only been tested with a fake model. They can't use `next/*`, images, CSS modules, a Tailwind 3 config
+  file or plain JavaScript, and they run with the package versions of this app. The limits are 300 files, 1.5 MB and 150 components.
+- A CSS error in an uploaded stylesheet, other than an unknown class in `@apply`, shows as a runtime error in the preview.
 - Image input was checked with one real call, not an eval set, so how well screenshots map to components in
   general is unverified.
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error

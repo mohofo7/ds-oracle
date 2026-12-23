@@ -1,6 +1,7 @@
 // Runs generated code inside the sandboxed preview iframe. Messages:
 //   in:  { type: "render", id, code, state? }  |  { type: "theme", dark }  |  { type: "hello" }  |  { type: "select-mode", on }
 //        | { type: "brand", brand }   (a FrameBrand from lib/brand/frame.ts, or null: theme overrides and the @/brand assets)
+//        | { type: "system", system }   (uploaded components: a FrameSystem from lib/system/system.ts; frame-system.html only)
 //   out: { type: "ready" } | { type: "rendered", id, violations } | { type: "error", id, phase: "compile" | "runtime", message }
 //        | { type: "select", line, name, props, text }   (an element the user clicked in select mode, to mention in the chat)
 // `violations` are axe-core accessibility results for the rendered UI.
@@ -21,7 +22,66 @@
     post({ type: "error", id: id, phase: phase, message: message.slice(0, 4000) });
   }
 
+  // Uploaded components: compiled modules, each run on first import.
+  var system = null;
+  var systemLoaded = {};
+  var packages = {};
+  // Compiled components read a package's default export through this flag; bundled namespaces don't carry it.
+  function packageModule(ref) {
+    var key = ref.package + "#" + (ref.member || "");
+    if (!packages[key]) {
+      var m = ref.member ? modules[ref.package][ref.member] : modules[ref.package];
+      packages[key] = m.__esModule || !("default" in m) ? m : Object.assign({}, m, { __esModule: true });
+    }
+    return packages[key];
+  }
+  function systemModule(path) {
+    if (systemLoaded[path]) return systemLoaded[path].exports;
+    if (/\.css$/.test(path)) return {};
+    var source = system.modules[path];
+    var mod = (systemLoaded[path] = { exports: {} });
+    function require(name) {
+      var to = source.imports[name];
+      if (!to) throw new Error(path + " needs \"" + name + "\", which the preview doesn't have.");
+      return to.module ? systemModule(to.module) : packageModule(to);
+    }
+    try {
+      new Function("require", "module", "exports", "process", source.code)(require, mod, mod.exports, { env: { NODE_ENV: "production" } });
+    } catch (e) {
+      delete systemLoaded[path];
+      throw e;
+    }
+    return mod.exports;
+  }
+  var systemStyle = null;
+  var dropped = {};
+  // One unknown class in an @apply (say, from a Tailwind plugin) makes Tailwind fail, and it stays failed. Drop the class and start a new Tailwind.
+  function dropUnknownClass(message) {
+    var m = systemStyle && /unknown utility class `([^`]+)`/.exec(message);
+    if (!m) return false;
+    if (dropped[m[1]]) return true; // the failed instance repeats its error on every change
+    var css = systemStyle.textContent.replace(/@apply[^;}]*/g, function (rule) {
+      var classes = rule.split(/\s+/).filter(function (c) { return c !== m[1]; });
+      return classes.length > 1 ? classes.join(" ") : "";
+    });
+    if (css === systemStyle.textContent) return false;
+    dropped[m[1]] = true;
+    systemStyle.textContent = css;
+    var script = document.createElement("script");
+    script.src = "build/tailwind.js";
+    document.head.appendChild(script);
+    return true;
+  }
+  function applySystem(s) {
+    system = s;
+    var style = (systemStyle = document.createElement("style"));
+    style.type = "text/tailwindcss";
+    style.textContent = s.css;
+    document.head.appendChild(style); // After the default theme, so the library's tokens win.
+  }
+
   function requireModule(name) {
+    if (system && Object.prototype.hasOwnProperty.call(system.entries, name)) return systemModule(system.entries[name]);
     if (Object.prototype.hasOwnProperty.call(modules, name)) return modules[name];
     throw new Error("Cannot import \"" + name + "\" in the preview. Allowed: " + Object.keys(modules).join(", "));
   }
@@ -159,8 +219,8 @@
       reactRoot.render(React.createElement(Mantine.MantineProvider, { forceColorScheme: dark ? "dark" : "light", theme: brandTheme }, app));
       return;
     }
-    var Tooltip = modules["@/components/ui/tooltip"];
-    var Sonner = modules["@/components/ui/sonner"];
+    var Tooltip = modules["@/components/ui/tooltip"] || { TooltipProvider: modules["radix-ui"].Tooltip.Provider };
+    var Sonner = modules["@/components/ui/sonner"] || modules.sonner;
     reactRoot.render(React.createElement(Tooltip.TooltipProvider, null, app, React.createElement(Sonner.Toaster)));
   }
 
@@ -231,6 +291,7 @@
       document.documentElement.classList.toggle("dark", dark);
       if (modules["@mantine/core"]) mount();
     }
+    if (e.data.type === "system" && !system && e.data.system && typeof e.data.system === "object") applySystem(e.data.system);
     if (e.data.type === "brand") applyBrand(e.data.brand && typeof e.data.brand === "object" ? e.data.brand : null);
   });
   // Errors from event handlers and async code after the first render.
@@ -238,6 +299,7 @@
     fail(current, "runtime", e.error || e.message);
   });
   window.addEventListener("unhandledrejection", function (e) {
+    if (dropUnknownClass(String(e.reason && e.reason.message))) return e.preventDefault();
     fail(current, "runtime", e.reason);
   });
 
