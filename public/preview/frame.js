@@ -162,12 +162,15 @@
   // Rules about whole pages, not components rendered into a frame.
   var AXE_OFF = { region: { enabled: false }, "page-has-heading-one": { enabled: false }, "landmark-one-main": { enabled: false } };
 
+  var audited = Promise.resolve(); // axe throws if a run starts during another, so each run waits for the one before.
   function audit(id) {
     // Let effects settle and the Tailwind compiler apply styles (color contrast depends on them).
     setTimeout(function () {
-      if (id !== current) return;
-      window.axe
-        .run(document.getElementById("root"), { rules: AXE_OFF, resultTypes: ["violations"] })
+      audited = audited
+        .then(function () {
+          if (id !== current) return;
+          return window.axe.run(document.getElementById("root"), { rules: AXE_OFF, resultTypes: ["violations"] });
+        })
         .then(function (r) {
           if (id !== current) return;
           var violations = r.violations.map(function (v) {
