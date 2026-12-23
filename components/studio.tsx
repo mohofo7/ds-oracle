@@ -76,6 +76,8 @@ const OWN = "own";
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
 const checkbox = "size-4 accent-accent";
+/** Opens a settings panel. The buttons grow so that every row they wrap into is full. */
+const menuButton = `${button} grow justify-between`;
 /** Title bar of each studio column. */
 const bar = "flex min-h-12 flex-wrap items-center gap-2 border-b-2 border-ink px-4 py-2";
 
@@ -677,7 +679,7 @@ export function Studio() {
           </button>
         </div>
         {designsOpen && <DesignsPanel designs={designs} currentId={designId} disabled={!!busy} onOpen={(id) => void openSaved(id)} onDelete={(d) => void removeDesign(d)} onExport={code ? exportDesign : undefined} onImport={(f) => void importDesign(f)} />}
-        <ol className="m-0 flex min-h-48 flex-1 list-none flex-col gap-3 p-4 xl:overflow-auto" aria-live="polite">
+        <ol className="m-0 flex min-h-56 flex-1 list-none flex-col gap-3 p-4 xl:overflow-auto" aria-live="polite">
           {turns.length === 0 && !busy && (
             <li className="flex flex-col gap-2 text-ink/70">
               <p className="m-0 text-title text-ink">Describe a screen.</p>
@@ -708,7 +710,7 @@ export function Studio() {
             </li>
           )}
         </ol>
-        <div className="flex flex-col gap-3 border-t-2 border-ink p-4">
+        <div className="flex flex-col gap-5 border-t-2 border-ink px-4 py-5">
           {error && (
             <p role="alert" className="m-0 border-2 border-danger bg-white p-3 text-danger">
               {error}
@@ -793,7 +795,7 @@ export function Studio() {
               rows={3}
               className={`${field} resize-y`}
             />
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="mt-1 flex flex-wrap gap-3">
               <button type="submit" disabled={!!busy || access === "off" || !canSend(input)} className={primary}>
                 {plan ? "Send" : fixing ? "Fix this screen" : "Generate"}
               </button>
@@ -816,61 +818,65 @@ export function Studio() {
                 </button>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
-              <label className="flex items-center gap-1.5 font-bold" title={plan ? "Start a new UI (New) to switch library" : undefined}>
-                Library
-                <select
-                  value={system ? OWN : library}
-                  onChange={(e) => {
-                    setUseOwn(e.target.value === OWN);
-                    setLibrary(e.target.value === OWN ? "shadcn" : (e.target.value as LibraryId));
-                  }}
-                  disabled={!!busy || !!plan} className={select}>
-                  {LIBRARY_IDS.map((id) => (
-                    <option key={id} value={id}>
-                      {LIBRARIES[id].title}
-                    </option>
-                  ))}
-                  {own && <option value={OWN}>{own.source.name}</option>}
-                </select>
-              </label>
+            <div className="mt-4 flex flex-col items-start gap-3 text-[0.8125rem]">
+              <div className="flex flex-wrap gap-x-5 gap-y-3">
+                <label className="flex items-center gap-2 font-bold" title={plan ? "Start a new UI (New) to switch library" : undefined}>
+                  Library
+                  <select
+                    value={system ? OWN : library}
+                    onChange={(e) => {
+                      setUseOwn(e.target.value === OWN);
+                      setLibrary(e.target.value === OWN ? "shadcn" : (e.target.value as LibraryId));
+                    }}
+                    disabled={!!busy || !!plan} className={select}>
+                    {LIBRARY_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {LIBRARIES[id].title}
+                      </option>
+                    ))}
+                    {own && <option value={OWN}>{own.source.name}</option>}
+                  </select>
+                </label>
+                {providers.length > 1 && (
+                  <label className="flex items-center gap-2 font-bold">
+                    Model
+                    <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={select}>
+                      {providers.map((id, i) => (
+                        <option key={id} value={i === 0 ? "" : id}>
+                          {id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
               {canCompare && (
-                <label className="flex items-center gap-1.5 font-bold" title="Three drafts at once to choose from. Uses about three times the tokens for the first draft.">
+                <label className="flex items-center gap-2 font-bold" title="Three drafts at once to choose from. Uses about three times the tokens for the first draft.">
                   <input type="checkbox" className={checkbox} checked={wantCompare} disabled={!!busy} onChange={(e) => setWantCompare(e.target.checked)} />
                   Compare 3 layouts
                 </label>
               )}
               {!codeStates.length && (
-                <label className="flex items-center gap-1.5 font-bold" title="Also write loading, empty and error versions of the screen. Takes longer and uses more tokens.">
+                <label className="flex items-center gap-2 font-bold" title="Also write loading, empty and error versions of the screen. Takes longer and uses more tokens.">
                   <input type="checkbox" className={checkbox} checked={wantStates} disabled={!!busy} onChange={(e) => setWantStates(e.target.checked)} />
                   Include loading, empty and error states
                 </label>
               )}
-              {providers.length > 1 && (
-                <label className="flex items-center gap-1.5 font-bold">
-                  Model
-                  <select value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!busy} className={select}>
-                    {providers.map((id, i) => (
-                      <option key={id} value={i === 0 ? "" : id}>
-                        {id}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button type="button" aria-expanded={systemOpen} aria-controls="system-menu" onClick={() => setSystemOpen(!systemOpen)} className={`${button} ml-auto`}>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-ink/15 pt-5 text-[0.8125rem]">
+              <button type="button" aria-expanded={systemOpen} aria-controls="system-menu" onClick={() => setSystemOpen(!systemOpen)} className={menuButton}>
                 Your components
                 <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${systemOpen ? "rotate-180" : ""}`}>
                   ▾
                 </span>
               </button>
-              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={button}>
+              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={menuButton}>
                 Guidelines
                 <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${menuOpen ? "rotate-180" : ""}`}>
                   ▾
                 </span>
               </button>
-              <button type="button" aria-expanded={brandOpen} aria-controls="brand-menu" onClick={() => setBrandOpen(!brandOpen)} className={button}>
+              <button type="button" aria-expanded={brandOpen} aria-controls="brand-menu" onClick={() => setBrandOpen(!brandOpen)} className={menuButton}>
                 Brand
                 <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${brandOpen ? "rotate-180" : ""}`}>
                   ▾
