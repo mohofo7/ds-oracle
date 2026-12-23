@@ -1,59 +1,54 @@
 {
   "provider": "local:Xenova/all-MiniLM-L6-v2",
   "dimensions": 384,
-  "date": "2026-12-21T19:00:42.153Z",
+  "date": "2026-12-22T18:08:18.969Z",
   "k": 5,
-  "recall": 0.35833333333333334,
-  "msPerQuery": 4.141579999999999,
+  "recall": 0.535,
+  "msPerQuery": 13.94140000000001,
   "perQuery": [
     {
       "id": "settings-danger-zone",
-      "recall": 0,
+      "recall": 0.4,
       "missing": [
         "card",
-        "input",
-        "label",
         "button",
         "alert-dialog"
       ],
       "top": [
         "form",
-        "input-otp",
-        "calendar",
-        "toggle-group",
-        "checkbox"
+        "input",
+        "label",
+        "avatar",
+        "toggle-group"
       ]
     },
     {
       "id": "login",
-      "recall": 0.2,
+      "recall": 0.6,
       "missing": [
         "card",
-        "input",
-        "label",
-        "checkbox"
+        "label"
       ],
       "top": [
-        "field",
+        "input",
         "button",
+        "field",
         "input-otp",
-        "message-scroller",
-        "menubar"
+        "checkbox"
       ]
     },
     {
       "id": "pricing",
-      "recall": 0.3333333333333333,
+      "recall": 0.6666666666666666,
       "missing": [
-        "badge",
-        "button"
+        "badge"
       ],
       "top": [
+        "input",
         "calendar",
-        "pagination",
+        "button",
         "card",
-        "accordion",
-        "navigation-menu"
+        "select"
       ]
     },
     {
@@ -65,27 +60,26 @@
         "pagination"
       ],
       "top": [
-        "dropdown-menu",
+        "button",
+        "calendar",
         "context-menu",
-        "command",
-        "navigation-menu",
-        "resizable"
+        "dropdown-menu",
+        "command"
       ]
     },
     {
       "id": "notification-prefs",
-      "recall": 0.25,
+      "recall": 0.5,
       "missing": [
-        "label",
         "card",
         "separator"
       ],
       "top": [
         "switch",
-        "toggle",
+        "radio-group",
         "toggle-group",
-        "checkbox",
-        "alert"
+        "toggle",
+        "label"
       ]
     },
     {
@@ -94,10 +88,10 @@
       "missing": [],
       "top": [
         "accordion",
+        "button",
         "popover",
-        "dropdown-menu",
-        "bubble",
-        "item"
+        "collapsible",
+        "separator"
       ]
     },
     {
@@ -106,24 +100,24 @@
       "missing": [],
       "top": [
         "card",
-        "chart",
-        "calendar",
         "input",
-        "carousel"
+        "button",
+        "chart",
+        "label"
       ]
     },
     {
       "id": "command-palette",
       "recall": 0.6666666666666666,
       "missing": [
-        "kbd"
+        "dialog"
       ],
       "top": [
         "command",
+        "calendar",
         "context-menu",
-        "menubar",
-        "combobox",
-        "dialog"
+        "kbd",
+        "menubar"
       ]
     },
     {
@@ -134,28 +128,27 @@
         "card"
       ],
       "top": [
-        "message",
         "input-otp",
-        "input",
-        "message-scroller",
+        "avatar",
+        "message",
+        "bubble",
         "direction"
       ]
     },
     {
       "id": "booking",
-      "recall": 0.2,
+      "recall": 0.4,
       "missing": [
         "popover",
         "select",
-        "textarea",
         "button"
       ],
       "top": [
         "calendar",
-        "input",
+        "textarea",
+        "marker",
         "input-group",
-        "spinner",
-        "sheet"
+        "tooltip"
       ]
     },
     {
@@ -170,21 +163,19 @@
         "attachment",
         "chart",
         "spinner",
-        "scroll-area"
+        "menubar"
       ]
     },
     {
       "id": "empty-inbox",
-      "recall": 0.5,
-      "missing": [
-        "button"
-      ],
+      "recall": 1,
+      "missing": [],
       "top": [
-        "empty",
         "message",
-        "alert-dialog",
-        "message-scroller",
-        "bubble"
+        "empty",
+        "bubble",
+        "avatar",
+        "button"
       ]
     },
     {
@@ -196,42 +187,40 @@
         "scroll-area"
       ],
       "top": [
-        "message",
         "avatar",
-        "message-scroller",
+        "message",
         "bubble",
-        "alert-dialog"
+        "message-scroller",
+        "dialog"
       ]
     },
     {
       "id": "app-shell",
-      "recall": 0.5,
+      "recall": 0.75,
       "missing": [
-        "dropdown-menu",
         "avatar"
       ],
       "top": [
         "breadcrumb",
         "collapsible",
-        "navigation-menu",
+        "dropdown-menu",
         "menubar",
         "sidebar"
       ]
     },
     {
       "id": "product-filters",
-      "recall": 0.25,
+      "recall": 0.5,
       "missing": [
         "sheet",
-        "slider",
-        "label"
+        "slider"
       ],
       "top": [
         "checkbox",
+        "label",
+        "radio-group",
         "switch",
-        "resizable",
-        "calendar",
-        "item"
+        "carousel"
       ]
     },
     {
@@ -250,27 +239,25 @@
     },
     {
       "id": "editor-toolbar",
-      "recall": 0.25,
+      "recall": 0.5,
       "missing": [
-        "toggle",
         "tooltip",
         "separator"
       ],
       "top": [
         "button",
         "menubar",
-        "context-menu",
-        "toggle-group",
-        "sidebar"
+        "toggle",
+        "textarea",
+        "toggle-group"
       ]
     },
     {
       "id": "shipping-form",
-      "recall": 0.2,
+      "recall": 0.4,
       "missing": [
         "input",
         "label",
-        "radio-group",
         "button"
       ],
       "top": [
@@ -278,22 +265,21 @@
         "native-select",
         "select",
         "checkbox",
-        "switch"
+        "radio-group"
       ]
     },
     {
       "id": "save-toast",
-      "recall": 0,
+      "recall": 0.5,
       "missing": [
-        "sonner",
-        "button"
+        "sonner"
       ],
       "top": [
         "alert",
+        "button",
         "menubar",
-        "switch",
-        "message-scroller",
-        "progress"
+        "alert-dialog",
+        "tooltip"
       ]
     },
     {
@@ -306,10 +292,10 @@
       ],
       "top": [
         "switch",
-        "pagination",
+        "label",
         "accordion",
-        "resizable",
-        "sheet"
+        "separator",
+        "collapsible"
       ]
     }
   ]

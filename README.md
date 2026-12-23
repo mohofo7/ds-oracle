@@ -423,7 +423,7 @@ guidelines; files in `eval/results/`):
 
 | | shadcn/ui | Mantine |
 |---|---:|---:|
-| Retrieval recall@5 (search alone) | 0.358 | 0.386 |
+| Retrieval recall@5 (search alone; 2026-12-22, after the search changes below) | 0.535 | 0.404 |
 | Generation: first-pass success | 20% | 25% |
 | Generation: final success (up to 3 repairs) | 85% (17/20) | 90% (18/20) |
 | Average repairs | 1.40 | 1.60 |
@@ -431,8 +431,14 @@ guidelines; files in `eval/results/`):
 | Renders in the preview frame (`pnpm eval:render`) | 19/20 | 19/20 |
 | Tokens and seconds per query | 61k, 78 s | 61k, 70 s |
 
-- **Search alone is weak, the planner is not.** Recall@5 from embeddings is about 0.36 to 0.39 (generic parts
-  such as `button`, `card` and `label` rarely rank in the top 5 for a whole-screen request), but the
+- **Search alone is weak, the planner is not.** Recall@5 from embeddings alone was 0.358 (shadcn) and 0.386
+  (Mantine): generic parts such as `button`, `card` and `label` rarely ranked in the top 5 for a whole-screen
+  request. Three changes raised it to 0.535 and 0.404: the query is also split into its parts ("email", "a sign
+  in button") and each component scores the average of its similarity to the whole query and to its best part;
+  components used in the top 3 hits' examples get credit (`label` from `input`); and shadcn records get common
+  UI words (`lib/ingest/shadcn-keywords.json`, like Mantine's own search tags). On 8 new requests written after
+  tuning, shadcn went from 0.25 to 0.49. Mantine gains less: its 100+ components crowd the top 5. The generation
+  numbers in this table were measured before these changes. The
   planner, which sees the whole catalog with search hints, reaches 0.87 to 0.88 component recall. Low precision
   means the model uses more components than the expected list, mostly reasonable extras.
 - **The repair loop does the work.** Only a fifth to a quarter of drafts are clean; three repairs take that to

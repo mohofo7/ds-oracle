@@ -17,7 +17,7 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
       <main className="mx-auto w-full max-w-4xl p-6 text-[0.9375rem]">
         <h2 className="m-0 text-title text-ink">Search components</h2>
         <p className="mt-2 mb-0 text-ink/70">
-          Hybrid search over the component library: embedding similarity plus a boost for components named in the query.
+          Hybrid search over the component library: embedding similarity to the request and its parts, a boost for components named in it, and credit for components the top results are used with.
         </p>
         <Suspense fallback={<SearchForm />}>
           <Results searchParams={searchParams} />
@@ -111,11 +111,12 @@ function Result({ hit }: { hit: SearchHit }) {
             {c.title}
           </a>
         </h3>
-        <p className="m-0 font-mono text-[0.8125rem]" title="score = cosine similarity + name boost">
+        <p className="m-0 font-mono text-[0.8125rem]" title="score = cosine similarity + name boost + used with a top hit">
           score {hit.score.toFixed(3)}{" "}
           <span className="text-ink/60">
             (cos {hit.cosine.toFixed(3)}
-            {hit.boost ? ` + boost ${hit.boost.toFixed(2)}` : ""})
+            {hit.boost ? ` + boost ${hit.boost.toFixed(2)}` : ""}
+            {hit.related ? ` + related ${hit.related.toFixed(2)}` : ""})
           </span>
         </p>
       </header>
