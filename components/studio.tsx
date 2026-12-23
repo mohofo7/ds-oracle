@@ -116,6 +116,8 @@ export function Studio() {
   const [error, setError] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [request, setRequest] = useState("");
+  // The user's follow-ups since the request, so the guideline review never undoes what they asked for.
+  const [instructions, setInstructions] = useState<string[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [code, setCode] = useState("");
   const [problems, setProblems] = useState<Problem[]>([]);
@@ -234,6 +236,8 @@ export function Studio() {
     try {
       let p = plan;
       let req = request;
+      const asked = first ? [] : [...instructions, instruction].slice(-20);
+      setInstructions(asked);
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
       const body = { provider: provider || undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
@@ -264,7 +268,7 @@ export function Studio() {
         if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
           setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
           try {
-            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c } }, accessCode, setCode);
+            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c, instructions: asked } }, accessCode, setCode);
             found = [...found, ...review.problems];
             setProblems(found);
           } catch {} // a failed review means no findings, never a failed turn
@@ -273,7 +277,7 @@ export function Studio() {
         guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
         if (!found.length || i >= MAX_RETRIES) break;
         setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found)) } }, accessCode, setCode);
+        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
         seen = r.guidelines ?? seen;
         c = r.code;
         setCode(c);
@@ -309,6 +313,7 @@ export function Studio() {
     setTurns([]);
     setPlan(null);
     setRequest("");
+    setInstructions([]);
     setCode("");
     setProblems([]);
     setUsed([]);

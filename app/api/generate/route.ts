@@ -30,7 +30,7 @@ const Body = z.object({
     })
     .optional(),
   /** Review code against the active guidelines instead of generating; streams one `review` event. */
-  review: z.object({ plan: PlanSchema, code: z.string().max(60_000) }).optional(),
+  review: z.object({ plan: PlanSchema, code: z.string().max(60_000), instructions: z.array(z.string().max(2000)).max(20).optional() }).optional(),
   /** Which guideline sources to apply; pasted text is `custom` (never logged). */
   guidelines: GuidelineSettingsSchema.optional(),
   /** A screenshot or mockup to rebuild, sent with the first request and every revision. Never stored or logged. */
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
   const { provider, library, revise: rev, review: rv, guidelines: settings, image, brand } = parsed.data;
   const prompt = parsed.data.prompt || IMAGE_ONLY_REQUEST;
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     let r = { problems: [] as Problem[], usage: { inputTokens: 0, outputTokens: 0 } };
     try {
       const active = await deps.guidelines!(prompt, rv!.plan);
-      if (hasAnyGuidelines(active)) r = await reviewCode(rv!.code, prompt, active, deps.chat);
+      if (hasAnyGuidelines(active)) r = await reviewCode(rv!.code, prompt, active, deps.chat, rv!.instructions);
     } catch (e) {
       console.error("[review]", e instanceof Error ? e.message : e); // a failed review never fails the turn
     }

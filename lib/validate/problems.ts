@@ -36,6 +36,6 @@ export function formatProblems(problems: Problem[], max = 30): string {
   return lines.join("\n");
 }
 
-/** Feedback for the repair loop (server eval and the browser use the same words). */
-export const repairFeedback = (problems: string) =>
-  `Validation found these problems in your code:\n${problems}\n\nFix every one. Keep everything else the same.`;
+/** Feedback for the repair loop (server eval and the browser use the same words). The last 5 instructions, cut short, keep it under the route's 8000-char limit. */
+export const repairFeedback = (problems: string, instructions: string[] = []) =>
+  `Validation found these problems in your code:\n${problems}\n\nFix every one. Keep everything else the same.${instructions.length ? `\nThe user asked for these changes after the request. Keep them, and where a problem conflicts with one, change the rest of the code to match the user's choice:\n${instructions.slice(-5).map((i) => `- ${i.slice(0, 300)}`).join("\n")}` : ""}`;
