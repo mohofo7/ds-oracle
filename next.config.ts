@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
   // so its fetch of esbuild.wasm is cross-origin.
   async headers() {
     return [
+      // Code in an imported design can come from anyone. The frame's own CSP can't stop it from navigating the frame
+      // away with data in the URL (the viewer's brand kit), so the pages around it do. The frame pages override this below.
+      { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-src 'self' ${process.env.NEXT_PUBLIC_PREVIEW_URL ?? ""}`.trim() }] },
       { source: "/preview/build/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
       ...["frame.html", "frame-mantine.html"].map((f) => ({ source: `/preview/${f}`, headers: [{ key: "Content-Security-Policy", value: PREVIEW_CSP }] })),
     ];
