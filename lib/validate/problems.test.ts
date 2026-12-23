@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatProblems, renderProblems, repairFeedback } from "./problems";
+import { formatProblems, renderProblems, repairFeedback, stateProblems, type Problem } from "./problems";
 
 it("renderProblems keeps render errors and serious/critical axe violations", () => {
   expect(renderProblems({ ok: false, phase: "compile", message: "bad" })).toEqual([{ source: "render", message: "compile error: bad" }]);
@@ -30,4 +30,9 @@ it("tells the repair to keep the user's later instructions", () => {
   expect(f).toContain("- Rename it to Update");
   expect(f).toContain("match the user's choice");
   expect(repairFeedback("- x", Array.from({ length: 9 }, (_, i) => `ask ${i} ${"y".repeat(400)}`)).length).toBeLessThan(2000);
+});
+
+it("stateProblems names the state and drops problems the normal screen has too", () => {
+  const shared: Problem = { source: "axe", message: "color-contrast" };
+  expect(stateProblems("error", [shared, { source: "axe", message: "button-name" }], [shared])).toEqual([{ source: "axe", message: "In the error state: button-name" }]);
 });

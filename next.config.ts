@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
       // away with data in the URL (the viewer's brand kit), so the pages around it do. The frame pages override this below.
       { source: "/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-src 'self' ${process.env.NEXT_PUBLIC_PREVIEW_URL ?? ""}`.trim() }] },
       { source: "/preview/build/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
-      ...["frame.html", "frame-mantine.html"].map((f) => ({ source: `/preview/${f}`, headers: [{ key: "Content-Security-Policy", value: PREVIEW_CSP }] })),
+      ...["frame.html", "frame-mantine.html", "frame-system.html"].map((f) => ({ source: `/preview/${f}`, headers: [{ key: "Content-Security-Policy", value: PREVIEW_CSP }] })),
     ];
   },
   cacheComponents: true,

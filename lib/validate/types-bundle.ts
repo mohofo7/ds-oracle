@@ -4,6 +4,7 @@ import ts from "typescript";
 import { vendorCompilerOptions } from "../ingest/props";
 import { BRAND_DTS_PATH, BRAND_MODULE, brandDts } from "../brand/module";
 import { LIBRARIES, type LibraryId } from "../libraries";
+import { PACKAGES_FILE, SYSTEM_PACKAGES } from "../system/packages";
 import { USER_FILE, type TypeBundle } from "./typecheck";
 
 const LIBS = ["lib.es2020.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"];
@@ -25,9 +26,11 @@ export function buildTypeBundle(root: string, id: LibraryId = "shadcn"): TypeBun
       ? { ...vendorCompilerOptions(vendor), declaration: true, emitDeclarationOnly: true, types: [], lib: LIBS, skipLibCheck: true, noEmit: false }
       : { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX, types: [], lib: LIBS, skipLibCheck: true, noEmit: true };
   if (id === "mantine") fs.writeFileSync(entry, ["@mantine/core", ...extra.filter((e) => e !== "lucide-react"), "react/jsx-runtime"].map((m) => `import "${m}";`).join("\n"));
+  // Declarations of packages that shadcn's own components don't reach, such as react-dom.
+  const packageTypes = SYSTEM_PACKAGES.filter((s) => s !== "lucide-react").flatMap((s) => ts.resolveModuleName(s, path.join(vendor, "x.ts"), options, ts.sys).resolvedModule?.resolvedFileName ?? []);
   let program: ts.Program;
   try {
-    program = ts.createProgram(id === "shadcn" ? names.map((n) => path.join(uiDir, `${n}.tsx`)) : [entry], options);
+    program = ts.createProgram(id === "shadcn" ? [...names.map((n) => path.join(uiDir, `${n}.tsx`)), ...packageTypes] : [entry], options);
   } finally {
     if (id === "mantine") fs.rmSync(entry);
   }
@@ -103,6 +106,18 @@ ${icons.map((n) => `export declare const ${n}: LucideIcon;`).join("\n")}
     resolveFrom(path.join(from, "Generated.tsx"), USER_FILE, `import "${spec}";`);
   }
   for (const n of names) resolutions[`${USER_FILE}|@/components/ui/${n}`] = `/ui/${n}.d.ts`;
+
+  // What uploaded components may import (lib/system): the packages, and the parts of Radix and Base UI by their own specifiers.
+  if (id === "shadcn") {
+    const load = (specifiers: string[], real: string) => resolveFrom(real, PACKAGES_FILE, specifiers.map((s) => `import "${s}";`).join("\n"));
+    load(SYSTEM_PACKAGES, path.join(vendor, "x.ts"));
+    const radix = fs.realpathSync(path.join(root, "node_modules/radix-ui/dist/index.d.ts"));
+    load([...fs.readFileSync(radix, "utf8").matchAll(/export \* as [A-Z]\w* from '(@radix-ui\/[^']+)'/g)].map((m) => m[1]), radix);
+    const base = fs.readFileSync(path.join(root, "node_modules/@base-ui/react/index.d.ts"), "utf8");
+    load([...base.matchAll(/from "\.\/([a-z-]+)\/index\.js"/g)].map((m) => `@base-ui/react/${m[1]}`), path.join(vendor, "x.ts"));
+    // Only offer packages whose declarations made it into the bundle.
+    for (const [k, file] of Object.entries(resolutions)) if (k.startsWith(`${PACKAGES_FILE}|`) && !(file in files)) throw new Error(`${k.split("|")[1]}: ${file} is not in the type bundle.`);
+  }
 
   return { files, resolutions, typeRefs, libDir: "/ts-lib", libs: LIBS };
 }

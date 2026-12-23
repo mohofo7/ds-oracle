@@ -152,3 +152,33 @@ it("generate with an existing screen sends its code to the planner and the gener
   expect(events[1]).toEqual({ type: "context", components: ["card", "input"], guidelines: [] });
   expect(seen[1].system).toContain('"@/components/ui/input"');
 });
+
+it("states: generate and revise allow the state components and ask for the state prop; without it neither does", async () => {
+  const withSkeleton = { ...catalog, components: [...catalog.components, comp("skeleton", ["Skeleton"])] };
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  for (const states of [true, undefined]) {
+    const { chat, seen } = fakeChat(plan, "x");
+    const deps = { chat, catalog: withSkeleton, tokens, states };
+    for await (const _ of generate("orders", deps)) void _;
+    for await (const _ of revise("orders", plan, "old", "do it", deps)) void _;
+    for (const req of seen.slice(1)) {
+      expect(req.system!.includes("only prop is the optional `state`")).toBe(!!states);
+      expect(req.system!.includes('"@/components/ui/skeleton"')).toBe(!!states);
+      expect(req.system!.includes("takes no props")).toBe(!states);
+    }
+  }
+});
+
+it("generate with a variation gives the planner and the generator that layout direction", async () => {
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  const { chat, seen } = fakeChat(plan, "x");
+  for await (const _ of generate("a page", { chat, catalog, tokens }, undefined, undefined, 1)) void _;
+  for (const req of seen) expect(req.messages[0].content).toContain("Layout direction for this version: Two regions");
+});
+
+it("revise keeps the components the code uses, even when they are not in the plan", async () => {
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  const { chat, seen } = fakeChat(plan, "x");
+  for await (const _ of revise("a page", plan, `import { Input } from "@/components/ui/input"`, "do it", { chat, catalog, tokens })) void _;
+  expect(seen[0].system).toContain('"@/components/ui/input"');
+});

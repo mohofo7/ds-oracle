@@ -19,9 +19,11 @@ export interface TypeBundle {
 
 export const USER_FILE = "/app/Generated.tsx";
 
-
-/** Returns a checker that reuses parsed lib files across calls (the first call is the slow one). */
-export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
+/**
+ * A compiler host that reads only from the bundle. Parsed files are cached, so one host can serve many programs.
+ * `overlay` holds files that aren't in the bundle or replace one of its files; clear their cache entry when they change.
+ */
+export function createBundleHost(ts: typeof TS, bundle: TypeBundle, overlay: (fileName: string) => string | undefined = () => undefined) {
   const options: TS.CompilerOptions = {
     strict: true,
     noEmit: true,
@@ -36,17 +38,17 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
     noUnusedLocals: false,
   };
   const cache = new Map<string, TS.SourceFile>();
-  let userCode = "";
-  let brand = bundle.files[BRAND_DTS_PATH];
-  let old: TS.Program | undefined;
-
-  const resolved = (table: Record<string, string>, containing: string, name: string) => table[`${containing}|${name}`];
+  const read = (f: string) => overlay(f) ?? bundle.files[f];
+  // Libraries come as declarations; uploaded components as source.
+  const moduleOf = (file: string): TS.ResolvedModuleFull =>
+    file.endsWith(".d.ts") || !/\.tsx?$/.test(file)
+      ? { resolvedFileName: file, extension: ts.Extension.Dts, isExternalLibraryImport: true }
+      : { resolvedFileName: file, extension: file.endsWith(".tsx") ? ts.Extension.Tsx : ts.Extension.Ts };
 
   const host: TS.CompilerHost = {
     getSourceFile(fileName, languageVersion) {
-      if (fileName === USER_FILE) return ts.createSourceFile(fileName, userCode, languageVersion, true, ts.ScriptKind.TSX);
       let sf = cache.get(fileName);
-      const text = fileName === BRAND_DTS_PATH ? brand : bundle.files[fileName];
+      const text = read(fileName);
       if (!sf && text !== undefined) cache.set(fileName, (sf = ts.createSourceFile(fileName, text, languageVersion, true)));
       return sf;
     },
@@ -58,26 +60,36 @@ export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
     getCanonicalFileName: (f) => f,
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
-    fileExists: (f) => f === USER_FILE || f in bundle.files,
-    readFile: (f) => (f === USER_FILE ? userCode : f === BRAND_DTS_PATH ? brand : bundle.files[f]),
+    fileExists: (f) => read(f) !== undefined,
+    readFile: read,
     resolveModuleNameLiterals(literals, containingFile) {
       return literals.map((lit) => {
-        const file = resolved(bundle.resolutions, containingFile, lit.text);
-        return { resolvedModule: file ? { resolvedFileName: file, extension: ts.Extension.Dts, isExternalLibraryImport: true } : undefined };
+        const file = bundle.resolutions[`${containingFile}|${lit.text}`];
+        return { resolvedModule: file ? moduleOf(file) : undefined };
       });
     },
     resolveTypeReferenceDirectiveReferences(refs, containingFile) {
       return refs.map((ref) => {
         const name = typeof ref === "string" ? ref : ref.fileName.toLowerCase();
-        const file = resolved(bundle.typeRefs, containingFile, name);
+        const file = bundle.typeRefs[`${containingFile}|${name}`];
         return { resolvedTypeReferenceDirective: file ? { primary: true, resolvedFileName: file, isExternalLibraryImport: true } : undefined };
       });
     },
   };
+  return { host, options, cache };
+}
+
+/** Returns a checker that reuses parsed lib files across calls (the first call is the slow one). */
+export function createTypechecker(ts: typeof TS, bundle: TypeBundle) {
+  let userCode = "";
+  let brand = bundle.files[BRAND_DTS_PATH];
+  let old: TS.Program | undefined;
+  const { host, options, cache } = createBundleHost(ts, bundle, (f) => (f === USER_FILE ? userCode : f === BRAND_DTS_PATH ? brand : undefined));
 
   /** `brandDts`: declarations for `@/brand` from the current kit (default: the bundle's kit-less ones). */
   return function typecheck(code: string, opts: { brandDts?: string } = {}): Problem[] {
     userCode = code;
+    cache.delete(USER_FILE);
     const nextBrand = opts.brandDts ?? bundle.files[BRAND_DTS_PATH];
     if (nextBrand !== brand) {
       brand = nextBrand;

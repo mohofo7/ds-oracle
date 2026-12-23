@@ -5,22 +5,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { brandModuleSource } from "@/lib/brand/export";
 import { toFrameBrand } from "@/lib/brand/frame";
 import { parseKit, summarize, type BrandKit } from "@/lib/brand/kit";
-import { analyze, type Analysis } from "@/lib/client/analysis";
+import { analyze, readComponents, type Analysis } from "@/lib/client/analysis";
 import { slugify } from "@/lib/client/brand-assets";
-import { deleteDesign, getDesign, listDesigns, putDesign, summarizeDesign, type DesignSummary, type SavedDesign, type SavedTurn, type Version } from "@/lib/client/designs";
+import { deleteDesign, getDesign, getSystem, listDesigns, putDesign, putSystem, summarizeDesign, type DesignSummary, type SavedDesign, type SavedTurn, type Version } from "@/lib/client/designs";
 import { designFile, parseDesignFile } from "@/lib/client/design-file";
 import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
 import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
 import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
+import { VARIATIONS } from "@/lib/generate/variations";
 import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
 import { CORPUS_IDS, SOURCE_LABELS, type CorpusId, groupBySource, type UsedGuideline } from "@/lib/guidelines/types";
-import { formatProblems, isMechanical, renderProblems, repairFeedback, type Problem } from "@/lib/validate/problems";
+import type { System, SystemInfo } from "@/lib/system/system";
+import type { UiState } from "@/lib/ui-states";
+import { formatProblems, isMechanical, renderProblems, repairFeedback, stateProblems, type Problem } from "@/lib/validate/problems";
 import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
+import { SystemPanel } from "./system-panel";
 import { DesignsPanel } from "./designs-panel";
+import { Variations, type Draft } from "./variations";
 import { button, field, off, select } from "./studio-ui";
 
 type Event =
@@ -51,11 +56,23 @@ interface Turn extends Omit<SavedTurn, "image"> {
   image?: string;
 }
 
+/** The user's own components, as uploaded and as read by the analysis worker. */
+interface OwnComponents {
+  source: System;
+  info: SystemInfo;
+}
+
 /** Repair rounds after the first draft, as in the generation eval. */
 const MAX_RETRIES = 3;
 const EDIT_DEBOUNCE_MS = 600;
 const SAVE_DEBOUNCE_MS = 300;
+/** Sent when "Include states" is on and the design has none yet. */
+const ADD_STATES = "Add loading, empty and error states.";
 const EXAMPLE_REQUEST = "Settings page with a profile form and a danger zone";
+
+const READING = "Reading your components…";
+/** Value of the user's own components in the library select. */
+const OWN = "own";
 
 const primary = `btn px-5 py-2.5 disabled:hover:bg-accent ${off}`;
 const checkbox = "size-4 accent-accent";
@@ -110,6 +127,12 @@ export function Studio() {
   const [accessCode, setAccessCode] = useState("");
   const [provider, setProvider] = useState("");
   const [library, setLibrary] = useState<LibraryId>("shadcn");
+  /** The user's own components, and whether this design uses them (then `library` stays "shadcn" and isn't used). */
+  const [own, setOwn] = useState<OwnComponents | null>(null);
+  const [useOwn, setUseOwn] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
+  const system = useOwn ? own : null;
+  const libraryTitle = system?.source.name ?? LIBRARIES[library].title;
   const [input, setInput] = useState(EXAMPLE_REQUEST);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +150,15 @@ export function Studio() {
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [brandOpen, setBrandOpen] = useState(false);
   const frameBrand = useMemo(() => (kit ? toFrameBrand(kit) : null), [kit]);
+  const [wantCompare, setWantCompare] = useState(false);
+  /** Drafts waiting for the user to pick one; the code and preview columns make room for them. */
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [wantStates, setWantStates] = useState(false);
+  /** The extra states the current code can show, and the one in the preview (null: the normal screen). */
+  const [codeStates, setCodeStates] = useState<UiState[]>([]);
+  const [shownState, setShownState] = useState<UiState | null>(null);
+  /** What the preview last rendered, so switching states renders it again without a new check. */
+  const rendered = useRef<{ code: string; state: UiState | null }>({ code: "", state: null });
   const [versions, setVersions] = useState<Version[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [mentions, setMentions] = useState<Selection[]>([]);
@@ -189,22 +221,59 @@ export function Studio() {
     }
   }
 
+  /** Read and use uploaded components, or remove them. Rejects when they can't be used; the current ones then stay. */
+  async function updateSystem(next: System | null) {
+    if (next) {
+      const info = await readComponents(next);
+      if (!info.summary.components.length) throw new Error(info.skipped.length ? `None of these components can run in the preview. ${info.skipped[0].file} ${info.skipped[0].reason}.` : "No React components found: nothing exports a component from a .tsx file.");
+      setOwn({ source: next, info });
+      setLibrary("shadcn");
+    } else setOwn(null);
+    setUseOwn(!!next);
+    await putSystem(next).catch(() => setError("Couldn't store your components in this browser (storage is full or blocked). They stay until you reload."));
+  }
+
   const guidelineBody = () => ({ builtin: settings.builtin, sources: settings.sources, custom: settings.custom.trim() || undefined });
 
-  /** Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one. */
-  async function check(c: string): Promise<Problem[] | null> {
+  function showState(s: UiState | null) {
+    setShownState(s);
+    rendered.current.state = s;
+    void preview.current?.render(rendered.current.code, s);
+  }
+
+  /**
+   * Typecheck + lint in the worker, then render the annotated copy. Null when a newer check replaced this one.
+   * With `everyState`, the loading, empty and error states are rendered and checked too.
+   */
+  async function check(c: string, everyState = false): Promise<Problem[] | null> {
     const id = ++checkId.current;
     clearTimeout(editTimer.current);
     let a: Analysis;
     try {
-      a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [] });
+      a = await analyze(c, library, { ux: settings.builtin, brandImages: kit?.images.map((i) => i.name) ?? [], system: system?.source });
     } catch {
-      a = { problems: [], used: [], annotated: c }; // No type bundle (preview:build not run): render only.
+      a = { problems: [], used: [], states: [], annotated: c }; // No type bundle (preview:build not run): render only.
     }
     if (id !== checkId.current) return null;
-    const r = await preview.current!.render(a.annotated);
-    if (r.phase === "superseded" || id !== checkId.current) return null;
-    const all = [...a.problems, ...renderProblems(r, { skipContrast: !!kit })];
+    setCodeStates(a.states);
+    const shown = rendered.current.state && a.states.includes(rendered.current.state) ? rendered.current.state : null;
+    setShownState(shown);
+    rendered.current = { code: a.annotated, state: shown };
+    const render = async (s: UiState | null) => {
+      const r = await preview.current!.render(a.annotated, s);
+      return r.phase === "superseded" || id !== checkId.current ? null : renderProblems(r, { skipContrast: !!kit });
+    };
+    const base = await render(everyState ? null : shown);
+    if (!base) return null;
+    const all = [...a.problems, ...base];
+    if (everyState && a.states.length) {
+      for (const s of a.states) {
+        const found = await render(s);
+        if (!found) return null;
+        all.push(...stateProblems(s, found, base));
+      }
+      if (!(await render(shown))) return null; // back to what the preview showed
+    }
     setUsed(a.used);
     setProblems(all);
     return all;
@@ -229,14 +298,17 @@ export function Studio() {
     guidelines: { builtin: settings.builtin, sources: settings.sources },
   });
 
+  /** Tells whether a design changed. The components count by id: their source is large. */
+  const contentKey = (content: ReturnType<typeof designContent>) => JSON.stringify({ ...content, system: system?.source.id });
+
   /** Save the current design in this browser if it changed. Runs after each change, and before another design replaces it. */
   function saveDesign() {
     if (!code) return;
     const content = designContent();
-    const key = JSON.stringify(content);
+    const key = contentKey(content);
     if (key === lastSaved.current) return;
     lastSaved.current = key;
-    const design: SavedDesign = { ...content, id: designId ?? crypto.randomUUID(), updated: Date.now(), image: image?.img };
+    const design: SavedDesign = { ...content, id: designId ?? crypto.randomUUID(), updated: Date.now(), image: image?.img, system: system?.source };
     setDesignId(design.id);
     sessionStorage.setItem(DESIGN_KEY, design.id);
     putDesign(design).then(
@@ -253,11 +325,23 @@ export function Studio() {
     const t = setTimeout(saveDesign, SAVE_DEBOUNCE_MS);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saveDesign reads exactly this state
-  }, [busy, turns, versions, code, plan, request, instructions, library, provider, usedGuidelines, settings, image]);
+  }, [busy, turns, versions, code, plan, request, instructions, library, provider, usedGuidelines, settings, image, system]);
 
   /** Replace what the studio shows with a saved or imported design. */
-  function openDesign(d: Omit<SavedDesign, "title" | "updated" | "id"> & { id: string | null }) {
+  async function openDesign(d: Omit<SavedDesign, "title" | "updated" | "id"> & { id: string | null }) {
+    let read = d.system?.id === own?.source.id ? own : null;
+    if (d.system && !read) {
+      setBusy(READING);
+      try {
+        read = { source: d.system, info: await readComponents(d.system) };
+      } finally {
+        setBusy(null);
+      }
+    }
     reset();
+    // Shown for this design; the components uploaded last stay the stored ones.
+    if (read) setOwn(read);
+    setUseOwn(!!d.system);
     const url = d.image && `data:${d.image.mediaType};base64,${d.image.data}`;
     setLibrary(d.library);
     setProvider(d.provider);
@@ -281,7 +365,7 @@ export function Studio() {
   async function openSaved(id: string) {
     try {
       const d = await getDesign(id);
-      if (d) openDesign(d);
+      if (d) await openDesign(d);
     } catch {
       setError("Couldn't open the saved design.");
     }
@@ -290,7 +374,7 @@ export function Studio() {
   /** Open an exported design as a new copy, so importing never overwrites a saved one. */
   async function importDesign(file: File) {
     try {
-      openDesign({ ...(await parseDesignFile(file)), id: null });
+      await openDesign({ ...(await parseDesignFile(file)), id: null });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -300,8 +384,19 @@ export function Studio() {
     if (started.current) return;
     started.current = true;
     const id = sessionStorage.getItem(DESIGN_KEY);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets state only after reading IndexedDB
-    if (id) void openSaved(id);
+    void (async () => {
+      try {
+        const source = await getSystem();
+        if (source) {
+          setBusy(READING); // nothing may start with the wrong library in the meantime
+          const info = await readComponents(source);
+          setOwn((current) => current ?? { source, info });
+          if (!id) setUseOwn(true);
+        }
+      } catch {} // blocked storage, or no type bundle: the user can upload them again
+      setBusy(null);
+      if (id) await openSaved(id);
+    })();
     listDesigns().then(setDesigns, () => {}); // storage blocked: saving reports it
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on load
   }, []);
@@ -309,7 +404,7 @@ export function Studio() {
   useEffect(() => {
     if (!opened) return;
     // A saved design is unchanged so far; an imported one has no id yet and still needs saving.
-    if (designId) lastSaved.current = JSON.stringify(designContent());
+    if (designId) lastSaved.current = contentKey(designContent());
     void check(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a design was opened
   }, [opened]);
@@ -327,7 +422,7 @@ export function Studio() {
 
   function exportDesign() {
     const d = designContent();
-    downloadFile(`${slugify(d.title) || "design"}.design.json`, designFile({ ...d, image: image?.img }), "application/json");
+    downloadFile(`${slugify(d.title) || "design"}.design.json`, designFile({ ...d, image: image?.img, system: system?.source }), "application/json");
   }
 
   async function attach(file: File | undefined) {
@@ -348,18 +443,132 @@ export function Studio() {
   /** Code without a plan is a screen the user pasted: the first turn rebuilds it instead of starting from nothing. */
   const fixing = !plan && !!code.trim() && !busy;
 
-  const canSend = (text: string) => text.trim().length >= 3 || (!plan && (!!image || fixing));
+  const addingStates = !!plan && wantStates && !codeStates.length;
+
+  /** An image or a pasted screen already decides the layout, so there is nothing to compare. */
+  const canCompare = !plan && !image && !fixing;
+  const comparing = wantCompare && canCompare;
+
+  const canSend = (text: string) => !drafts.length && (text.trim().length >= 3 || (!text.trim() && addingStates) || (!plan && (!!image || fixing)));
+
+  /** What every model call of a turn carries. */
+  const requestBody = () => ({
+    provider: providers.includes(provider) ? provider : undefined,
+    library,
+    system: system?.info.summary,
+    guidelines: guidelineBody(),
+    brand: kit ? summarize(kit) : undefined,
+    states: wantStates || codeStates.length > 0 || undefined,
+  });
+
+  /** Validate the code, and feed problems back to the model until clean or out of retries. Then report the turn and save the version. */
+  async function refine({ first, code: c, plan: p, request: req, asked, seen, body, img, label, before, keep }: {
+    first: boolean;
+    code: string;
+    plan: Plan | null;
+    request: string;
+    /** The user's follow-ups, which the review and the repairs must not undo. */
+    asked: string[];
+    seen: UsedGuideline[];
+    body: ReturnType<typeof requestBody>;
+    img?: ChatImage;
+    /** Name of the version this turn makes. */
+    label: string;
+    /** Said before the result in the chat. */
+    before: string;
+    /** Called with each complete version of the code, so a later failure can go back to it. */
+    keep: (code: string) => void;
+  }) {
+    const attempts: number[] = [];
+    const guidelineAttempts: number[] = [];
+    const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
+    for (let i = 0; ; i++) {
+      setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
+      let found = (await check(c, true)) ?? [];
+      // Review only clean code, and never on the last attempt: its findings could not be repaired.
+      if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
+        setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
+        try {
+          const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c, instructions: asked } }, accessCode, setCode);
+          found = [...found, ...review.problems];
+          setProblems(found);
+        } catch {} // a failed review means no findings, never a failed turn
+      }
+      attempts.push(found.filter(isMechanical).length);
+      guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
+      if (!found.length || i >= MAX_RETRIES) break;
+      setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
+      const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
+      seen = r.guidelines ?? seen;
+      c = r.code;
+      keep(c);
+      setCode(c);
+    }
+    setUsedGuidelines(seen);
+    const left = attempts.at(-1)!;
+    const gLeft = guidelineAttempts.at(-1)!;
+    const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
+    setTurns((t) => [
+      ...t,
+      { role: "assistant", text: `${summary}${before}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
+    ]);
+    saveVersion(c, label.slice(0, 60));
+  }
+
+  /** Write one draft per layout direction, at the same time, for the user to choose from. */
+  async function compare(instruction: string) {
+    let done = 0;
+    const progress = () => setBusy(`Writing ${VARIATIONS.length} layouts (${done} ready)…`);
+    progress();
+    const results = await Promise.allSettled(
+      VARIATIONS.map(async (_, variation): Promise<Draft> => {
+        const r = await callGenerate({ prompt: instruction, ...requestBody(), variation }, accessCode, () => {});
+        done++;
+        progress();
+        return { variation, plan: r.plan ?? null, code: r.code, guidelines: r.guidelines ?? [] };
+      }),
+    );
+    const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failed = results.find((r) => r.status === "rejected");
+    if (!ok.length) throw failed!.reason;
+    if (failed) setError(`${results.length - ok.length} of ${results.length} layouts failed: ${failed.reason instanceof Error ? failed.reason.message : String(failed.reason)}`);
+    // The drafts go into the history at once, so a reload before the choice loses nothing.
+    setVersions(ok.map((d, i) => ({ id: i + 1, label: `Draft: ${VARIATIONS[d.variation].title}`, code: d.code })));
+    setRequest(instruction);
+    setPlan(ok[0].plan);
+    setCode(ok[0].code);
+    setUsedGuidelines(ok[0].guidelines);
+    setDrafts(ok);
+  }
+
+  async function pick(d: Draft) {
+    const { title } = VARIATIONS[d.variation];
+    setDrafts([]);
+    setError(null);
+    setPlan(d.plan);
+    setCode(d.code);
+    setTurns((t) => [...t, { role: "user", text: `Use the layout "${title}"` }]);
+    let good = d.code;
+    try {
+      await refine({ first: true, code: d.code, plan: d.plan, request, asked: [], seen: d.guidelines, body: requestBody(), label: title, before: "", keep: (x) => (good = x) });
+    } catch (err) {
+      setCode(good);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    const instruction = input.trim();
-    if (!canSend(instruction) || busy) return;
+    if (!canSend(input) || busy) return;
+    const instruction = input.trim() || (addingStates ? ADD_STATES : "");
     const first = !plan;
     const source = fixing ? code : undefined;
     if (source && source.trim().length > MAX_SOURCE_CHARS) {
       return setError(`This file is too long to fix in one go (${source.trim().length.toLocaleString("en")} characters, the limit is ${MAX_SOURCE_CHARS.toLocaleString("en")}). Paste a smaller part of the screen.`);
     }
-    const scoped = first ? instruction : followUp(instruction, mentions);
+    const scoped = first ? instruction : followUp(instruction, mentions) + (addingStates && instruction !== ADD_STATES ? `\nAlso: ${ADD_STATES}` : "");
     setTurns((t) => [...t, { role: "user", text: mentions.length && !first ? `${instruction} (on ${mentions.map(mention).join(", ")})` : source ? `Fix this screen${instruction && `: ${instruction}`}` : instruction, image: first ? image?.url : undefined }]);
     setInput("");
     setError(null);
@@ -367,6 +576,7 @@ export function Studio() {
     setSelecting(false);
     let good = code; // what the editor goes back to when a call fails halfway through streaming
     try {
+      if (comparing) return await compare(instruction);
       let before = "";
       if (source) {
         setBusy("Checking your screen…");
@@ -380,7 +590,7 @@ export function Studio() {
       setInstructions(asked);
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
-      const body = { provider: providers.includes(provider) ? provider : undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined };
+      const body = requestBody();
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -398,41 +608,7 @@ export function Studio() {
       }
       setCode(c);
       good = c;
-      // Validate, and feed problems back to the model until clean or out of retries.
-      const attempts: number[] = [];
-      const guidelineAttempts: number[] = [];
-      const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
-      for (let i = 0; ; i++) {
-        setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
-        let found = (await check(c)) ?? [];
-        // Review only clean code, and never on the last attempt: its findings could not be repaired.
-        if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
-          setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
-          try {
-            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c, instructions: asked } }, accessCode, setCode);
-            found = [...found, ...review.problems];
-            setProblems(found);
-          } catch {} // a failed review means no findings, never a failed turn
-        }
-        attempts.push(found.filter(isMechanical).length);
-        guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
-        if (!found.length || i >= MAX_RETRIES) break;
-        setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
-        seen = r.guidelines ?? seen;
-        c = r.code;
-        good = c;
-        setCode(c);
-      }
-      setUsedGuidelines(seen);
-      const left = attempts.at(-1)!;
-      const gLeft = guidelineAttempts.at(-1)!;
-      const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
-      setTurns((t) => [
-        ...t,
-        { role: "assistant", text: `${summary}${before}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
-      ]);
-      saveVersion(c, (instruction || (source ? "Fixed" : "From image")).slice(0, 60));
+      await refine({ first, code: c, plan: p, request: req, asked, seen, body, img, label: instruction || (source ? "Fixed" : "From image"), before, keep: (x) => (good = x) });
     } catch (err) {
       setCode(good);
       setError(err instanceof Error ? err.message : String(err));
@@ -462,6 +638,7 @@ export function Studio() {
     lastSaved.current = "";
     setDesignId(null);
     sessionStorage.removeItem(DESIGN_KEY);
+    setDrafts([]);
     setTurns([]);
     setPlan(null);
     setRequest("");
@@ -469,6 +646,9 @@ export function Studio() {
     setCode("");
     setProblems([]);
     setUsed([]);
+    setCodeStates([]);
+    setShownState(null);
+    rendered.current = { code: "", state: null };
     setUsedGuidelines([]);
     setVersions([]);
     setMentions([]);
@@ -502,7 +682,7 @@ export function Studio() {
             <li className="flex flex-col gap-2 text-ink/70">
               <p className="m-0 text-title text-ink">Describe a screen.</p>
               <p className="m-0 max-w-[44ch]">
-                It is planned, written with {LIBRARIES[library].title} components only, then checked and repaired until the problem count hits zero.
+                It is planned, written with {libraryTitle} components only, then checked and repaired until the problem count hits zero.
               </p>
               <p className="m-0 max-w-[44ch]">Already have a screen? Paste its code into the Code panel to see what breaks the design system, then fix it.</p>
             </li>
@@ -520,6 +700,7 @@ export function Studio() {
               )}
             </li>
           ))}
+          {drafts.length > 0 && <li className="font-bold text-accent-text">Pick a layout to continue.</li>}
           {busy && (
             <li className="flex items-center gap-2 font-bold text-accent-text">
               <span aria-hidden="true" className="block size-2.5 animate-pulse bg-accent motion-reduce:animate-none" />
@@ -638,14 +819,33 @@ export function Studio() {
             <div className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
               <label className="flex items-center gap-1.5 font-bold" title={plan ? "Start a new UI (New) to switch library" : undefined}>
                 Library
-                <select value={library} onChange={(e) => setLibrary(e.target.value as LibraryId)} disabled={!!busy || !!plan} className={select}>
+                <select
+                  value={system ? OWN : library}
+                  onChange={(e) => {
+                    setUseOwn(e.target.value === OWN);
+                    setLibrary(e.target.value === OWN ? "shadcn" : (e.target.value as LibraryId));
+                  }}
+                  disabled={!!busy || !!plan} className={select}>
                   {LIBRARY_IDS.map((id) => (
                     <option key={id} value={id}>
                       {LIBRARIES[id].title}
                     </option>
                   ))}
+                  {own && <option value={OWN}>{own.source.name}</option>}
                 </select>
               </label>
+              {canCompare && (
+                <label className="flex items-center gap-1.5 font-bold" title="Three drafts at once to choose from. Uses about three times the tokens for the first draft.">
+                  <input type="checkbox" className={checkbox} checked={wantCompare} disabled={!!busy} onChange={(e) => setWantCompare(e.target.checked)} />
+                  Compare 3 layouts
+                </label>
+              )}
+              {!codeStates.length && (
+                <label className="flex items-center gap-1.5 font-bold" title="Also write loading, empty and error versions of the screen. Takes longer and uses more tokens.">
+                  <input type="checkbox" className={checkbox} checked={wantStates} disabled={!!busy} onChange={(e) => setWantStates(e.target.checked)} />
+                  Include loading, empty and error states
+                </label>
+              )}
               {providers.length > 1 && (
                 <label className="flex items-center gap-1.5 font-bold">
                   Model
@@ -658,7 +858,13 @@ export function Studio() {
                   </select>
                 </label>
               )}
-              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={`${button} ml-auto`}>
+              <button type="button" aria-expanded={systemOpen} aria-controls="system-menu" onClick={() => setSystemOpen(!systemOpen)} className={`${button} ml-auto`}>
+                Your components
+                <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${systemOpen ? "rotate-180" : ""}`}>
+                  ▾
+                </span>
+              </button>
+              <button type="button" aria-expanded={menuOpen} aria-controls="guidelines-menu" onClick={() => setMenuOpen(!menuOpen)} className={button}>
                 Guidelines
                 <span aria-hidden="true" className={`inline-block transition-transform duration-200 ${menuOpen ? "rotate-180" : ""}`}>
                   ▾
@@ -671,6 +877,8 @@ export function Studio() {
                 </span>
               </button>
             </div>
+            {systemOpen && plan && <p className="m-0 text-[0.8125rem] text-ink/70">Start a new UI (New) to change your components.</p>}
+            {systemOpen && <SystemPanel system={own?.source ?? null} info={own?.info ?? null} onChange={updateSystem} disabled={!!busy || !!plan} />}
             {brandOpen && <BrandPanel kit={kit} onChange={updateKit} disabled={!!busy} />}
             {menuOpen && (
               <div id="guidelines-menu" className="flex flex-col gap-2 border-2 border-ink bg-white p-3 text-[0.875rem]">
@@ -714,9 +922,13 @@ export function Studio() {
             <ul className="m-0 flex list-none flex-col p-0">
               {used.map((u) => (
                 <li key={u.name} className="border-b border-ink/15 py-1.5 last:border-b-0">
-                  <a href={u.docsUrl} target="_blank" rel="noreferrer" className="font-mono text-[0.875rem] font-bold">
-                    {u.title}
-                  </a>
+                  {u.docsUrl ? (
+                    <a href={u.docsUrl} target="_blank" rel="noreferrer" className="font-mono text-[0.875rem] font-bold">
+                      {u.title}
+                    </a>
+                  ) : (
+                    <span className="font-mono text-[0.875rem] font-bold">{u.title}</span>
+                  )}
                   {reasonFor(u.name).map((r) => (
                     <span key={r} className="block text-[0.8125rem] text-ink/70">
                       {r}
@@ -756,7 +968,7 @@ export function Studio() {
                   {v.code === code ? (
                     <span className="tag">Current</span>
                   ) : (
-                    <button type="button" disabled={!!busy} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
+                    <button type="button" disabled={!!busy || drafts.length > 0} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
                       Restore
                     </button>
                   )}
@@ -767,7 +979,9 @@ export function Studio() {
         )}
       </section>
 
-      <section aria-label="Code" className="flex min-h-[420px] flex-col bg-paper">
+      {drafts.length > 0 && !busy && <Variations drafts={drafts} library={library} brand={frameBrand} system={system?.info.frame ?? null} onPick={(d) => void pick(d)} />}
+
+      <section aria-label="Code" className={`min-h-[420px] flex-col bg-paper ${drafts.length ? "hidden" : "flex"}`}>
         <div className={bar}>
           <h2 className="label m-0 mr-auto">Code</h2>
           <button type="button" disabled={!code || !!busy || !unsaved} onClick={() => saveVersion(code, "Manual edit")} className={button}>
@@ -807,10 +1021,15 @@ export function Studio() {
       </section>
 
       <Preview
-        key={library}
+        key={system?.source.id ?? library}
+        system={system?.info.frame ?? null}
         ref={preview}
         library={library}
         brand={frameBrand}
+        className={drafts.length ? "hidden" : "flex"}
+        states={codeStates}
+        state={shownState}
+        onState={busy ? undefined : showState}
         selecting={selecting}
         onSelect={(s) => setMentions((all) => (all.some((x) => x.line === s.line && x.name === s.name) ? all : [...all, s]))}
       />

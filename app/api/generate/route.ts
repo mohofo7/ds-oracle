@@ -9,10 +9,12 @@ import type { Problem } from "@/lib/validate/problems";
 import { reviewCode } from "@/lib/generate/review";
 import { IMAGE_ONLY_REQUEST, ImageSchema, imageErrorMessage } from "@/lib/generate/image";
 import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
+import { VARIATIONS } from "@/lib/generate/variations";
 import { hasAnyGuidelines, selectGuidelines } from "@/lib/server/guidelines";
 import { DEFAULT_GUIDELINES } from "@/lib/guidelines/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
 import { LIBRARY_IDS } from "@/lib/libraries";
+import { systemLibrary, SystemSummarySchema } from "@/lib/system/system";
 import { checkAccess } from "@/lib/server/access";
 import { clientKey, generateLimiter } from "@/lib/server/rate-limit";
 
@@ -22,6 +24,8 @@ const Body = z.object({
   /** A provider id from GET /api/providers; the default when absent. */
   provider: z.string().max(200).optional(),
   library: z.enum(LIBRARY_IDS).default("shadcn"),
+  /** The user's own component library, instead of `library`: names, descriptions, props and color names. Never its source. */
+  system: SystemSummarySchema.optional(),
   /** Revise an earlier result: fix validation problems or apply a follow-up instruction. */
   revise: z
     .object({
@@ -38,6 +42,10 @@ const Body = z.object({
   image: ImageSchema.optional(),
   /** The code of an existing screen to rebuild with the library, sent with the first request only. Never stored or logged. */
   source: z.string().trim().min(1).max(MAX_SOURCE_CHARS).optional(),
+  /** Also write loading, empty and error states, shown through a `state` prop. */
+  states: z.boolean().optional(),
+  /** Which layout direction to follow (index into VARIATIONS), when comparing drafts of one request. First requests only. */
+  variation: z.number().int().min(0).max(VARIATIONS.length - 1).optional(),
   /** The org's brand kit summary: name, whether there is a logo, image names and labels. Never the assets. */
   brand: BrandSummarySchema.optional(),
 }).refine((b) => b.image || b.source || b.prompt.length >= 3);
@@ -58,16 +66,16 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
-  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, brand } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), states?: boolean, variation?: 0 | 1 | 2, image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", system?: { name, components, colors }, revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  const { provider, library, system, revise: rev, review: rv, guidelines: settings, image, source, states, variation, brand } = parsed.data;
   const prompt = parsed.data.prompt || (source ? SOURCE_ONLY_REQUEST : IMAGE_ONLY_REQUEST);
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
   let deps: GenerateDeps;
   try {
-    const lib = getLibrary(library);
+    const lib = system ? systemLibrary(system, getLibrary("shadcn").tokens) : getLibrary(library);
     deps = {
-      chat: getChatProvider(provider), ...lib, search: searchHintsFor(library), brand,
+      chat: getChatProvider(provider), ...lib, search: system ? undefined : searchHintsFor(library), brand, states,
       guidelines: (r, p) => selectGuidelines(r, p, lib.catalog, settings ?? DEFAULT_GUIDELINES),
     };
   } catch (e) {
@@ -85,7 +93,7 @@ export async function POST(request: Request) {
     }
     yield { type: "review", problems: r.problems, usage: r.usage };
   }
-  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image, source);
+  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image, source, variation);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {

@@ -1,6 +1,7 @@
 /**
  * pnpm preview:build: everything the sandboxed preview frames preload, into public/preview/build/:
  * - <library>/runtime.js: React, ReactDOM, lucide-react and the library's components, as a module registry
+ * - system/runtime.js: the same without shadcn's components, plus every package uploaded components may import
  * - shadcn/theme.js: the Tailwind theme and tokens, injected as <style type="text/tailwindcss">;
  *   mantine/styles.css: Mantine's stylesheet
  * - esbuild-wasm (to compile generated TSX in the browser), the Tailwind browser compiler and axe-core
@@ -12,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { build } from "esbuild";
 import type { Catalog } from "../lib/catalog";
 import { LIBRARY_IDS, type LibraryId } from "../lib/libraries";
+import { SYSTEM_PACKAGES } from "../lib/system/packages";
 import { buildTypeBundle } from "../lib/validate/types-bundle";
 
 const ROOT = process.cwd();
@@ -83,6 +85,9 @@ async function main() {
 
   const ui = fs.readdirSync(path.join(VENDOR, "ui")).filter((f) => f.endsWith(".tsx")).map((f) => f.replace(/\.tsx$/, ""));
   await runtime(moduleMap(ui), VENDOR, path.join(OUT, "shadcn"), path.join(VENDOR, "tsconfig.json"));
+  // For uploaded components: the packages they may import, without shadcn's own components.
+  fs.mkdirSync(path.join(OUT, "system"), { recursive: true });
+  await runtime(Object.fromEntries([...SYSTEM_PACKAGES, "react-dom/client"].map((m) => [m, m])), VENDOR, path.join(OUT, "system"), path.join(VENDOR, "tsconfig.json"));
   await runtime(Object.fromEntries(MANTINE_MODULES.map((m) => [m, m])), ROOT, path.join(OUT, "mantine"));
   fs.copyFileSync(path.join(ROOT, "node_modules/@mantine/core/styles.css"), path.join(OUT, "mantine/styles.css"));
 
@@ -115,6 +120,7 @@ async function main() {
   });
   const kb = (f: string) => Math.round(fs.statSync(path.join(OUT, f)).size / 1024);
   for (const id of LIBRARY_IDS) console.log(`preview ${id}: ${catalogOf(id).components.length} components, runtime.js ${kb(`${id}/runtime.js`)} KB, types.json ${kb(`${id}/types.json`)} KB`);
+  console.log(`preview system: runtime.js ${kb("system/runtime.js")} KB`);
   console.log(`analysis worker ${kb("analysis-worker.js")} KB; all in ${Date.now() - t0} ms`);
 }
 

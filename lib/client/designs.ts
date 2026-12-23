@@ -1,6 +1,7 @@
 import type { Plan } from "../generate/plan";
 import type { CorpusId, UsedGuideline } from "../guidelines/types";
-import type { LibraryId } from "../libraries";
+import { LIBRARIES, type LibraryId } from "../libraries";
+import type { System } from "../system/system";
 import type { ChatImage } from "../providers/types";
 
 export interface SavedTurn {
@@ -36,25 +37,28 @@ export interface SavedDesign {
   usedGuidelines: UsedGuideline[];
   guidelines?: { builtin: boolean; sources: CorpusId[] };
   image?: ChatImage;
+  /** The user's own components, when the design uses them instead of `library`: it can't render without them. */
+  system?: System;
 }
 
-export type DesignSummary = Pick<SavedDesign, "id" | "title" | "updated" | "library">;
-export const summarizeDesign = ({ id, title, updated, library }: SavedDesign): DesignSummary => ({ id, title, updated, library });
+export type DesignSummary = Pick<SavedDesign, "id" | "title" | "updated"> & { library: string };
+export const summarizeDesign = ({ id, title, updated, library, system }: SavedDesign): DesignSummary => ({ id, title, updated, library: system?.name ?? LIBRARIES[library].title });
 
-const STORE = "designs";
+/** The saved designs, and the last uploaded components (one record). */
+const STORES = ["designs", "system"] as const;
 
 /** IndexedDB, not localStorage: a design can carry a 3 MB screenshot, and localStorage holds about 5 MB in all. */
-async function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>, store: (typeof STORES)[number] = "designs"): Promise<T> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const open = indexedDB.open("dso", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE, { keyPath: "id" });
+    const open = indexedDB.open("dso", 2);
+    open.onupgradeneeded = () => STORES.filter((s) => !open.result.objectStoreNames.contains(s)).forEach((s) => open.result.createObjectStore(s, { keyPath: "id" }));
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);
   });
   try {
     return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const req = op(tx.objectStore(STORE));
+      const tx = db.transaction(store, mode);
+      const req = op(tx.objectStore(store));
       // On complete, not on success: a full disk only shows when the transaction commits.
       tx.oncomplete = () => resolve(req.result);
       tx.onabort = () => reject(tx.error);
@@ -70,3 +74,7 @@ export const listDesigns = async (): Promise<DesignSummary[]> =>
 export const getDesign = (id: string) => run<SavedDesign | undefined>("readonly", (s) => s.get(id));
 export const putDesign = (d: SavedDesign) => run("readwrite", (s) => s.put(d));
 export const deleteDesign = (id: string) => run("readwrite", (s) => s.delete(id));
+
+/** The uploaded components, kept for the next visit. */
+export const getSystem = async () => (await run<{ system: System } | undefined>("readonly", (s) => s.get("current"), "system"))?.system;
+export const putSystem = (system: System | null) => (system ? run("readwrite", (s) => s.put({ id: "current", system }), "system") : run("readwrite", (s) => s.delete("current"), "system"));

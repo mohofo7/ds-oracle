@@ -4,7 +4,10 @@ import { analyzeImports, extraImports } from "../generate/analyze";
 import type { Problem } from "./problems";
 
 /** Only the parts of the catalog the linter needs (small enough to ship to the worker). */
-export type LintCatalog = Pick<Catalog, "id"> & { components: Pick<Catalog["components"][number], "name" | "importPath" | "exports">[] };
+export type LintCatalog = Pick<Catalog, "id"> & { components: Pick<Catalog["components"][number], "name" | "importPath" | "exports">[];
+  /** Color names of an uploaded library: they may look like palette colors ("blue-500"). */
+  colors?: string[];
+};
 
 const PALETTE = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 const RAW_COLOR: [RegExp, string][] = [
@@ -67,7 +70,7 @@ export function lint(code: string, catalog: LintCatalog): Problem[] {
     const isText = ts.isStringLiteralLike(node) || ts.isTemplateMiddle(node) || ts.isTemplateHead(node) || ts.isTemplateTail(node);
     if (isText && !ts.isImportDeclaration(node.parent)) {
       for (const [re, what] of RAW_COLOR) {
-        const m = node.text.match(re);
+        const m = [...node.text.matchAll(new RegExp(re, "g"))].find((x) => !catalog.colors?.some((c) => x[0].endsWith(`-${c}`)));
         if (m) at(node, `no-raw-color: "${m[0]}" is a ${what}. ${COLOR_HINT[lib]}`);
       }
     }
@@ -81,7 +84,7 @@ export function lint(code: string, catalog: LintCatalog): Problem[] {
       }
       const rep = REPLACEMENTS[lib][key];
       const comp = rep && byName.get(rep[0]);
-      if (comp) at(node, `no-bare-html: use <${rep[1].split(" ")[0]}> from "${comp.importPath}" instead of <${tag}>.`);
+      if (comp && comp.exports.some((e) => e === "default" || e === rep[1].split(" ")[0])) at(node, `no-bare-html: use <${rep[1].split(" ")[0]}> from "${comp.importPath}" instead of <${tag}>.`);
     }
     ts.forEachChild(node, visit);
   };

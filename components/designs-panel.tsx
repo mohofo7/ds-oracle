@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import type { DesignSummary } from "@/lib/client/designs";
-import { LIBRARIES } from "@/lib/libraries";
 import { button } from "./studio-ui";
 
 /** The designs saved in this browser, newest first. */
@@ -34,7 +33,7 @@ export function DesignsPanel({ designs, currentId, disabled, onOpen, onDelete, o
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">{d.title}</span>
                 <span className="block text-[0.75rem] text-ink/70">
-                  {LIBRARIES[d.library].title} · {new Date(d.updated).toLocaleString()}
+                  {d.library} · {new Date(d.updated).toLocaleString()}
                 </span>
               </span>
               {d.id === currentId ? (
