@@ -15,7 +15,7 @@ real model output. `pnpm demo:record` without `DEMO_URL` records against the fak
 ## Contents
 
 - [Quick start](#quick-start) · [Architecture](#architecture) · [Providers](#providers) · [Libraries](#libraries)
-- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [States](#loading-empty-and-error-states) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
+- [Ingestion and retrieval](#ingestion-and-retrieval) · [Generation](#generation) · [Image input](#image-input) · [Fix an existing screen](#fix-an-existing-screen) · [States](#loading-empty-and-error-states) · [Compare layouts](#compare-layouts) · [Brand kit](#brand-kit) · [Guidelines](#guidelines) · [Live preview](#live-preview)
 - [Validation and repair](#validation-and-repair) · [Studio](#studio) · [Gallery and access](#gallery-and-access)
 - [Deploy](#deploy) · [Eval](#eval)
 - [Known limits](#known-limits) · [What's next](#whats-next)
@@ -175,7 +175,7 @@ them; the studio and `/search` have a library switcher.
    and the library's style rules, and writes one TSX file that default-exports a component, imports only
    those components and the library's allowed extras, and uses tokens or theme colors instead of raw colors.
 
-`POST /api/generate { prompt, provider?, library?, guidelines?, image?, source?, states? }` streams NDJSON: `plan`, `context`, `code` deltas, then
+`POST /api/generate { prompt, provider?, library?, guidelines?, image?, source?, states?, variation? }` streams NDJSON: `plan`, `context`, `code` deltas, then
 `done` (code, token usage, timings) or `error`. With `revise: { plan, code, feedback }` it skips planning and
 asks the generator to update its previous code: the feedback is either a validation report (repair) or the
 user's follow-up instruction. With `review: { plan, code }` it makes one guideline-review call instead (see
@@ -230,6 +230,15 @@ real status: `<Orders state={query.isLoading ? "loading" : query.isError ? "erro
 - The model may leave out a state that makes no sense, such as empty on a sign-in form.
 - Off by default: the file gets longer, so a request takes more time and tokens.
 - API: `states: true` on the first request and on revisions.
+
+## Compare layouts
+
+"Compare 3 layouts" writes three drafts of the same request at once, each with its own layout direction
+(`lib/generate/variations.ts`: a focused column, two regions side by side, a compact overview), and shows them next to each
+other. Only the draft you pick is checked and repaired, so the extra cost is two more first drafts, not three full turns.
+All drafts go into the history, so you can go back to another one later. If one of the calls fails, the others are still
+offered. It is for new requests only: an attached image or a pasted screen already decides the layout.
+API: `variation: 0 | 1 | 2`.
 
 ## Guidelines
 
@@ -518,6 +527,7 @@ guidelines; files in `eval/results/`):
 - Fixing an existing screen has only been tested with a fake model, so how faithfully a real model keeps behavior is
   unmeasured. Compare the result with v1 before you use it.
 - Loading, empty and error states have only been tested with a fake model; the evals and the gallery don't use them.
+- Comparing layouts has only been tested with a fake model, so how much the three drafts really differ is unverified.
 - Image input was checked with one real call, not an eval set, so how well screenshots map to components in
   general is unverified.
 - An image request that fails for any reason shows the "pick a vision model" hint, since a missing-vision error

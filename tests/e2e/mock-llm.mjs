@@ -116,6 +116,9 @@ http
       if (last.includes("Validation found") && last.includes("ux-button-verb")) code = code.replace(">Save<", ">Save profile<");
       if (/Change only these elements[\s\S]*@Button:\d+[\s\S]*Rename it to Update/.test(last)) code = CODE.replace(">Save<", ">Update<");
       if ((b.messages?.[0]?.content ?? "").includes("only prop is the optional `state`")) code = last.includes("In the error state: button-name") ? STATES_CODE : STATES_DRAFT;
+      // Lets a test tell the drafts of "Compare 3 layouts" apart.
+      const layout = /Layout direction for this version: (\w+)/.exec(last)?.[1];
+      if (layout) code = code.replace(">Profile<", `>Profile ${layout}<`);
       // Lets a test see which configured model answered.
       if (b.model !== "mock") code = code.replace(">Profile<", `>Profile (${b.model})<`);
       const text = structured ? JSON.stringify(PLAN) : "```tsx\n" + code + "\n```";

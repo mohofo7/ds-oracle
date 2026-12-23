@@ -13,6 +13,7 @@ import { downloadFile } from "@/lib/client/download";
 import { prepareImage } from "@/lib/client/image";
 import { IMAGE_ONLY_REQUEST, IMAGE_TYPES } from "@/lib/generate/image";
 import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
+import { VARIATIONS } from "@/lib/generate/variations";
 import type { ChatImage } from "@/lib/providers/types";
 import type { Plan } from "@/lib/generate/prompts";
 import { LIBRARIES, LIBRARY_IDS, type LibraryId } from "@/lib/libraries";
@@ -22,6 +23,7 @@ import { formatProblems, isMechanical, renderProblems, repairFeedback, stateProb
 import { BrandPanel } from "./brand-panel";
 import { Preview, type PreviewHandle, type Selection } from "./preview";
 import { DesignsPanel } from "./designs-panel";
+import { Variations, type Draft } from "./variations";
 import { button, field, off, select } from "./studio-ui";
 
 type Event =
@@ -130,6 +132,9 @@ export function Studio() {
   const [kit, setKit] = useState<BrandKit | null>(null);
   const [brandOpen, setBrandOpen] = useState(false);
   const frameBrand = useMemo(() => (kit ? toFrameBrand(kit) : null), [kit]);
+  const [wantCompare, setWantCompare] = useState(false);
+  /** Drafts waiting for the user to pick one; the code and preview columns make room for them. */
+  const [drafts, setDrafts] = useState<Draft[]>([]);
   const [wantStates, setWantStates] = useState(false);
   /** The extra states the current code can show, and the one in the preview (null: the normal screen). */
   const [codeStates, setCodeStates] = useState<UiState[]>([]);
@@ -384,7 +389,118 @@ export function Studio() {
 
   const addingStates = !!plan && wantStates && !codeStates.length;
 
-  const canSend = (text: string) => text.trim().length >= 3 || (!text.trim() && addingStates) || (!plan && (!!image || fixing));
+  /** An image or a pasted screen already decides the layout, so there is nothing to compare. */
+  const canCompare = !plan && !image && !fixing;
+  const comparing = wantCompare && canCompare;
+
+  const canSend = (text: string) => !drafts.length && (text.trim().length >= 3 || (!text.trim() && addingStates) || (!plan && (!!image || fixing)));
+
+  /** What every model call of a turn carries. */
+  const requestBody = () => ({
+    provider: providers.includes(provider) ? provider : undefined,
+    library,
+    guidelines: guidelineBody(),
+    brand: kit ? summarize(kit) : undefined,
+    states: wantStates || codeStates.length > 0 || undefined,
+  });
+
+  /** Validate the code, and feed problems back to the model until clean or out of retries. Then report the turn and save the version. */
+  async function refine({ first, code: c, plan: p, request: req, asked, seen, body, img, label, before, keep }: {
+    first: boolean;
+    code: string;
+    plan: Plan | null;
+    request: string;
+    /** The user's follow-ups, which the review and the repairs must not undo. */
+    asked: string[];
+    seen: UsedGuideline[];
+    body: ReturnType<typeof requestBody>;
+    img?: ChatImage;
+    /** Name of the version this turn makes. */
+    label: string;
+    /** Said before the result in the chat. */
+    before: string;
+    /** Called with each complete version of the code, so a later failure can go back to it. */
+    keep: (code: string) => void;
+  }) {
+    const attempts: number[] = [];
+    const guidelineAttempts: number[] = [];
+    const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
+    for (let i = 0; ; i++) {
+      setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
+      let found = (await check(c, true)) ?? [];
+      // Review only clean code, and never on the last attempt: its findings could not be repaired.
+      if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
+        setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
+        try {
+          const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c, instructions: asked } }, accessCode, setCode);
+          found = [...found, ...review.problems];
+          setProblems(found);
+        } catch {} // a failed review means no findings, never a failed turn
+      }
+      attempts.push(found.filter(isMechanical).length);
+      guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
+      if (!found.length || i >= MAX_RETRIES) break;
+      setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
+      const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
+      seen = r.guidelines ?? seen;
+      c = r.code;
+      keep(c);
+      setCode(c);
+    }
+    setUsedGuidelines(seen);
+    const left = attempts.at(-1)!;
+    const gLeft = guidelineAttempts.at(-1)!;
+    const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
+    setTurns((t) => [
+      ...t,
+      { role: "assistant", text: `${summary}${before}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
+    ]);
+    saveVersion(c, label.slice(0, 60));
+  }
+
+  /** Write one draft per layout direction, at the same time, for the user to choose from. */
+  async function compare(instruction: string) {
+    let done = 0;
+    const progress = () => setBusy(`Writing ${VARIATIONS.length} layouts (${done} ready)…`);
+    progress();
+    const results = await Promise.allSettled(
+      VARIATIONS.map(async (_, variation): Promise<Draft> => {
+        const r = await callGenerate({ prompt: instruction, ...requestBody(), variation }, accessCode, () => {});
+        done++;
+        progress();
+        return { variation, plan: r.plan ?? null, code: r.code, guidelines: r.guidelines ?? [] };
+      }),
+    );
+    const ok = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failed = results.find((r) => r.status === "rejected");
+    if (!ok.length) throw failed!.reason;
+    if (failed) setError(`${results.length - ok.length} of ${results.length} layouts failed: ${failed.reason instanceof Error ? failed.reason.message : String(failed.reason)}`);
+    // The drafts go into the history at once, so a reload before the choice loses nothing.
+    setVersions(ok.map((d, i) => ({ id: i + 1, label: `Draft: ${VARIATIONS[d.variation].title}`, code: d.code })));
+    setRequest(instruction);
+    setPlan(ok[0].plan);
+    setCode(ok[0].code);
+    setUsedGuidelines(ok[0].guidelines);
+    setDrafts(ok);
+  }
+
+  async function pick(d: Draft) {
+    const { title } = VARIATIONS[d.variation];
+    setDrafts([]);
+    setError(null);
+    setPlan(d.plan);
+    setCode(d.code);
+    setTurns((t) => [...t, { role: "user", text: `Use the layout "${title}"` }]);
+    let good = d.code;
+    try {
+      await refine({ first: true, code: d.code, plan: d.plan, request, asked: [], seen: d.guidelines, body: requestBody(), label: title, before: "", keep: (x) => (good = x) });
+    } catch (err) {
+      setCode(good);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -403,6 +519,7 @@ export function Studio() {
     setSelecting(false);
     let good = code; // what the editor goes back to when a call fails halfway through streaming
     try {
+      if (comparing) return await compare(instruction);
       let before = "";
       if (source) {
         setBusy("Checking your screen…");
@@ -416,7 +533,7 @@ export function Studio() {
       setInstructions(asked);
       let c: string;
       let seen: UsedGuideline[] = usedGuidelines; // a follow-up that returns none keeps the previous turn's
-      const body = { provider: providers.includes(provider) ? provider : undefined, library, guidelines: guidelineBody(), brand: kit ? summarize(kit) : undefined, states: wantStates || codeStates.length > 0 || undefined };
+      const body = requestBody();
       const img = image?.img; // never sent with review calls
       setBusy(first ? "Planning and writing…" : "Applying the change…");
       if (first) {
@@ -434,41 +551,7 @@ export function Studio() {
       }
       setCode(c);
       good = c;
-      // Validate, and feed problems back to the model until clean or out of retries.
-      const attempts: number[] = [];
-      const guidelineAttempts: number[] = [];
-      const anyGuidelines = () => settings.builtin || settings.sources.length > 0 || !!settings.custom.trim() || seen.length > 0;
-      for (let i = 0; ; i++) {
-        setBusy(i === 0 ? "Checking…" : `Checking repair ${i}…`);
-        let found = (await check(c, true)) ?? [];
-        // Review only clean code, and never on the last attempt: its findings could not be repaired.
-        if (!found.some(isMechanical) && i < MAX_RETRIES && p && anyGuidelines()) {
-          setBusy(i === 0 ? "Reviewing against the guidelines…" : `Reviewing repair ${i}…`);
-          try {
-            const review = await callGenerate({ prompt: req, ...body, review: { plan: p, code: c, instructions: asked } }, accessCode, setCode);
-            found = [...found, ...review.problems];
-            setProblems(found);
-          } catch {} // a failed review means no findings, never a failed turn
-        }
-        attempts.push(found.filter(isMechanical).length);
-        guidelineAttempts.push(found.filter((f) => !isMechanical(f)).length);
-        if (!found.length || i >= MAX_RETRIES) break;
-        setBusy(`Fixing ${found.length} problem${found.length > 1 ? "s" : ""} (repair ${i + 1} of ${MAX_RETRIES})…`);
-        const r = await callGenerate({ prompt: req, ...body, image: img, revise: { plan: p, code: c, feedback: repairFeedback(formatProblems(found), asked) } }, accessCode, setCode);
-        seen = r.guidelines ?? seen;
-        c = r.code;
-        good = c;
-        setCode(c);
-      }
-      setUsedGuidelines(seen);
-      const left = attempts.at(-1)!;
-      const gLeft = guidelineAttempts.at(-1)!;
-      const summary = first && p ? `${p.summary.replace(/[^.!?]$/, "$&.")} ` : "";
-      setTurns((t) => [
-        ...t,
-        { role: "assistant", text: `${summary}${before}${left ? `${left} problem${left > 1 ? "s" : ""} left after ${MAX_RETRIES} repairs.` : "No problems found."}${gLeft ? ` ${gLeft} guideline finding${gLeft > 1 ? "s" : ""} left.` : ""}`, attempts, guidelineAttempts },
-      ]);
-      saveVersion(c, (instruction || (source ? "Fixed" : "From image")).slice(0, 60));
+      await refine({ first, code: c, plan: p, request: req, asked, seen, body, img, label: instruction || (source ? "Fixed" : "From image"), before, keep: (x) => (good = x) });
     } catch (err) {
       setCode(good);
       setError(err instanceof Error ? err.message : String(err));
@@ -498,6 +581,7 @@ export function Studio() {
     lastSaved.current = "";
     setDesignId(null);
     sessionStorage.removeItem(DESIGN_KEY);
+    setDrafts([]);
     setTurns([]);
     setPlan(null);
     setRequest("");
@@ -559,6 +643,7 @@ export function Studio() {
               )}
             </li>
           ))}
+          {drafts.length > 0 && <li className="font-bold text-accent-text">Pick a layout to continue.</li>}
           {busy && (
             <li className="flex items-center gap-2 font-bold text-accent-text">
               <span aria-hidden="true" className="block size-2.5 animate-pulse bg-accent motion-reduce:animate-none" />
@@ -685,6 +770,12 @@ export function Studio() {
                   ))}
                 </select>
               </label>
+              {canCompare && (
+                <label className="flex items-center gap-1.5 font-bold" title="Three drafts at once to choose from. Uses about three times the tokens for the first draft.">
+                  <input type="checkbox" className={checkbox} checked={wantCompare} disabled={!!busy} onChange={(e) => setWantCompare(e.target.checked)} />
+                  Compare 3 layouts
+                </label>
+              )}
               {!codeStates.length && (
                 <label className="flex items-center gap-1.5 font-bold" title="Also write loading, empty and error versions of the screen. Takes longer and uses more tokens.">
                   <input type="checkbox" className={checkbox} checked={wantStates} disabled={!!busy} onChange={(e) => setWantStates(e.target.checked)} />
@@ -801,7 +892,7 @@ export function Studio() {
                   {v.code === code ? (
                     <span className="tag">Current</span>
                   ) : (
-                    <button type="button" disabled={!!busy} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
+                    <button type="button" disabled={!!busy || drafts.length > 0} onClick={() => restore(v)} className={button} aria-label={`Restore version ${v.id}`}>
                       Restore
                     </button>
                   )}
@@ -812,7 +903,9 @@ export function Studio() {
         )}
       </section>
 
-      <section aria-label="Code" className="flex min-h-[420px] flex-col bg-paper">
+      {drafts.length > 0 && !busy && <Variations drafts={drafts} library={library} brand={frameBrand} onPick={(d) => void pick(d)} />}
+
+      <section aria-label="Code" className={`min-h-[420px] flex-col bg-paper ${drafts.length ? "hidden" : "flex"}`}>
         <div className={bar}>
           <h2 className="label m-0 mr-auto">Code</h2>
           <button type="button" disabled={!code || !!busy || !unsaved} onClick={() => saveVersion(code, "Manual edit")} className={button}>
@@ -856,6 +949,7 @@ export function Studio() {
         ref={preview}
         library={library}
         brand={frameBrand}
+        className={drafts.length ? "hidden" : "flex"}
         states={codeStates}
         state={shownState}
         onState={busy ? undefined : showState}

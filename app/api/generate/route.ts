@@ -9,6 +9,7 @@ import type { Problem } from "@/lib/validate/problems";
 import { reviewCode } from "@/lib/generate/review";
 import { IMAGE_ONLY_REQUEST, ImageSchema, imageErrorMessage } from "@/lib/generate/image";
 import { MAX_SOURCE_CHARS, SOURCE_ONLY_REQUEST } from "@/lib/generate/source";
+import { VARIATIONS } from "@/lib/generate/variations";
 import { hasAnyGuidelines, selectGuidelines } from "@/lib/server/guidelines";
 import { DEFAULT_GUIDELINES } from "@/lib/guidelines/retrieve";
 import { getLibrary, searchHintsFor } from "@/lib/server/library";
@@ -40,6 +41,8 @@ const Body = z.object({
   source: z.string().trim().min(1).max(MAX_SOURCE_CHARS).optional(),
   /** Also write loading, empty and error states, shown through a `state` prop. */
   states: z.boolean().optional(),
+  /** Which layout direction to follow (index into VARIATIONS), when comparing drafts of one request. First requests only. */
+  variation: z.number().int().min(0).max(VARIATIONS.length - 1).optional(),
   /** The org's brand kit summary: name, whether there is a logo, image names and labels. Never the assets. */
   brand: BrandSummarySchema.optional(),
 }).refine((b) => b.image || b.source || b.prompt.length >= 3);
@@ -60,8 +63,8 @@ export async function POST(request: Request) {
   const refused = checkAccess(request);
   if (refused) return refused;
   const parsed = Body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), states?: boolean, image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
-  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, states, brand } = parsed.data;
+  if (!parsed.success) return Response.json({ error: "Send JSON { prompt: string (3-2000 chars, may be empty with image or source), source?: string (max 30000 chars), states?: boolean, variation?: 0 | 1 | 2, image?: { mediaType: \"image/png\" | \"image/jpeg\" | \"image/webp\" | \"image/gif\", data: base64 }, provider?, library?: \"shadcn\" | \"mantine\", revise?: { plan, code, feedback }, review?: { plan, code, instructions?: string[] }, guidelines?: { builtin?: boolean, sources?: (\"carbon\" | \"govuk\" | \"primer\")[], custom?: string (max 4000 chars) }, brand?: { name: string (max 60), hasLogo: boolean, images: { name: string, label: string (max 120) }[] (max 8) } }." }, { status: 400 });
+  const { provider, library, revise: rev, review: rv, guidelines: settings, image, source, states, variation, brand } = parsed.data;
   const prompt = parsed.data.prompt || (source ? SOURCE_ONLY_REQUEST : IMAGE_ONLY_REQUEST);
   if (rev && rv) return Response.json({ error: "Send either revise or review, not both." }, { status: 400 });
 
@@ -87,7 +90,7 @@ export async function POST(request: Request) {
     }
     yield { type: "review", problems: r.problems, usage: r.usage };
   }
-  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image, source);
+  const events = rv ? reviewEvents() : rev ? revise(prompt, rev.plan, rev.code, rev.feedback, deps, image) : generate(prompt, deps, image, source, variation);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {

@@ -168,3 +168,17 @@ it("states: generate and revise allow the state components and ask for the state
     }
   }
 });
+
+it("generate with a variation gives the planner and the generator that layout direction", async () => {
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  const { chat, seen } = fakeChat(plan, "x");
+  for await (const _ of generate("a page", { chat, catalog, tokens }, undefined, undefined, 1)) void _;
+  for (const req of seen) expect(req.messages[0].content).toContain("Layout direction for this version: Two regions");
+});
+
+it("revise keeps the components the code uses, even when they are not in the plan", async () => {
+  const plan = { summary: "s", parts: [{ name: "p", purpose: "q", reason: "r", components: ["card"] }] };
+  const { chat, seen } = fakeChat(plan, "x");
+  for await (const _ of revise("a page", plan, `import { Input } from "@/components/ui/input"`, "do it", { chat, catalog, tokens })) void _;
+  expect(seen[0].system).toContain('"@/components/ui/input"');
+});

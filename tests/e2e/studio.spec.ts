@@ -406,3 +406,40 @@ test("states: added to an existing design, each one checked and repaired, with a
   await expect(frame.getByRole("button", { name: "Shared hello" })).toBeVisible();
   await expect(states).toHaveCount(0);
 });
+
+test("compare: three drafts side by side, the picked one is repaired, the others stay in the history", async ({ page }) => {
+  const bodies: { variation?: number; revise?: { code: string } }[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/generate")) bodies.push(r.postDataJSON());
+  });
+  // One of the three calls fails: the other two are still offered.
+  await page.route("**/api/generate", (route) =>
+    (route.request().postDataJSON() as { variation?: number }).variation === 2 ? route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"boom"}' }) : route.continue(),
+  );
+  await page.goto("/studio");
+  await page.getByLabel("Access code").fill("e2e-code");
+  await page.getByLabel("Describe the UI").fill("A profile card with a name field");
+  await page.getByLabel("Compare 3 layouts").check();
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const compare = page.getByRole("region", { name: "Compare layouts" });
+  await expect(compare.getByRole("listitem")).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.getByRole("region", { name: "Chat" }).getByRole("alert")).toContainText("1 of 3 layouts failed: boom");
+  await expect(page.frameLocator('iframe[title="Draft: Focused column"]').getByText("Profile One")).toBeVisible();
+  await expect(page.frameLocator('iframe[title="Draft: Side by side"]').getByText("Profile Two")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Preview" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Send" })).toBeDisabled();
+  expect(bodies.map((b) => b.variation).sort()).toEqual([0, 1, 2]); // no repairs or reviews before the choice
+
+  await compare.getByRole("button", { name: "Use this layout: Side by side" }).click();
+  const chat = page.getByRole("region", { name: "Chat" });
+  await expect(chat).toContainText(/Problems per attempt: \d+ → 0/, { timeout: 60_000 });
+  await expect(compare).toHaveCount(0);
+  expect(bodies.find((b) => b.revise)?.revise?.code).toContain("Profile Two");
+  await expect(page.frameLocator('iframe[title="Generated UI preview"]').getByRole("button", { name: "Save profile" })).toBeVisible();
+  const history = page.getByRole("region", { name: "History" });
+  await expect(history).toContainText("Draft: Focused column");
+  await expect(history).toContainText("v3");
+  await page.getByRole("button", { name: "Restore version 1" }).click();
+  await expect(page.frameLocator('iframe[title="Generated UI preview"]').getByText("Profile One")).toBeVisible();
+});
